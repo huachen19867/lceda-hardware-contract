@@ -1,0 +1,72 @@
+{
+  "name": "esp32-i2c-pins-swapped",
+  "owner_uuid": "ea435209d7774586462426d25e826084",
+  "creator_uuid": "ea435209d7774586462426d25e826084",
+  "created_at": "2026-12-06 21:29:01",
+  "updated_at": "2026-12-06 21:29:01",
+  "modifier_uuid": "ea435209d7774586462426d25e826084",
+  "content": "",
+  "archive": false,
+  "cbb_project": 0,
+  "thumb": "",
+  "ticket": 1,
+  "g_ticket": 1,
+  "boards": [],
+  "block_symbol_attrs_groups": {},
+  "default_sheet": "",
+  "branch_uuid": "",
+  "pcb_count": 1,
+  "format": "folder",
+  "profile": {
+    "boards": {
+      "088c936be73e54a8": {
+        "uuid": "088c936be73e54a8",
+        "title": "Board1",
+        "zIndex": 1
+      }
+    },
+    "schematics": {
+      "5b35f89f346b49d2": {
+        "uuid": "5b35f89f346b49d2",
+        "name": "Schematic1",
+        "board": "088c936be73e54a8",
+        "source": "",
+        "version": "1796563741569",
+        "updateTime": 1796563741569
+      }
+    },
+    "sheets": {
+      "e87b3f96b960cfb5": {
+        "uuid": "e87b3f96b960cfb5",
+        "title": "P1",
+        "schematic_uuid": "5b35f89f346b49d2",
+        "zIndex": 1,
+        "source": "",
+        "version": "1796563741571",
+        "updateTime": 1796563741571
+      }
+    },
+    "pcbs": {
+      "456e774543f06d99": {
+        "uuid": "456e774543f06d99",
+        "title": "PCB1",
+        "board": "088c936be73e54a8",
+        "parent_uuid": "",
+        "source": "",
+        "version": "1796563741565",
+        "updateTime": 1796563741565
+      }
+    },
+    "panels": {},
+    "blockSymbols": {},
+    "owner": {
+      "uuid": "ea435209d7774586462426d25e826084"
+    },
+    "simSchematics": {},
+    "simulations": {}
+  },
+  "config": {
+    "defaultSheet": "",
+    "settings": {}
+  }
+}
