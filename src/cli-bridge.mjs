@@ -1,0 +1,341 @@
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+export const MIN_CLIENT_VERSION = '4.1.70';
+
+const WIN_CANDIDATES = [
+  'D:\\AI\\tools\\lceda-pro\\lceda-pro.exe',
+  'C:\\Program Files\\lceda-pro\\lceda-pro.exe',
+  'C:\\Program Files\\LCEDA-Pro\\lceda-pro.exe',
+  'C:\\Program Files\\EasyEDA Pro\\easyeda-pro.exe',
+  'C:\\Program Files\\easyeda-pro\\easyeda-pro.exe'
+];
+
+export class CliBridgeError extends Error {
+  constructor(code, message, detail = null) {
+    super(message);
+    this.name = 'CliBridgeError';
+    this.code = code;
+    this.detail = detail;
+  }
+}
+
+function scratchDir() {
+  const dir = path.join(os.tmpdir(), 'lceda-hardware-contract');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+function sleep(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function parseJsonEnvelope(stdout) {
+  const text = String(stdout || '').trim();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    // CLI output may include non-JSON diagnostic lines before or after the envelope.
+  }
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('{')) continue;
+    try {
+      return JSON.parse(trimmed);
+    } catch {
+      // Keep scanning.
+    }
+  }
+  return null;
+}
+
+export function findCli(explicitPath) {
+  const candidates = [];
+  if (explicitPath) candidates.push(explicitPath);
+  for (const key of ['LCEDA_PRO_CLI', 'EASYEDA_PRO_CLI']) {
+    if (process.env[key]) candidates.push(process.env[key]);
+  }
+  candidates.push(...WIN_CANDIDATES);
+  candidates.push('lceda-pro', 'easyeda-pro');
+
+  for (const candidate of candidates) {
+    if (path.isAbsolute(candidate)) {
+      if (fs.existsSync(candidate)) return candidate;
+      continue;
+    }
+    const probe = spawnSync(candidate, ['--help'], {
+      encoding: 'utf8',
+      timeout: 15000,
+      windowsHide: true
+    });
+    if (!probe.error && probe.status === 0) return candidate;
+  }
+  return null;
+}
+
+export function runCli(bin, args, opts = {}) {
+  const res = spawnSync(bin, args, {
+    encoding: 'utf8',
+    timeout: opts.timeout || 120000,
+    maxBuffer: 64 * 1024 * 1024,
+    windowsHide: true,
+    cwd: scratchDir()
+  });
+  if (res.error) {
+    throw new CliBridgeError('CLI_SPAWN_FAILED', `无法启动 CLI (${bin}): ${res.error.message}`, {
+      stderr: res.stderr || ''
+    });
+  }
+  const envelope = parseJsonEnvelope(res.stdout);
+  if (!envelope) {
+    throw new CliBridgeError('CLI_INVALID_OUTPUT', 'CLI 未返回有效的 JSON 响应包', {
+      status: res.status,
+      stdout: String(res.stdout || '').slice(0, 600),
+      stderr: String(res.stderr || '').slice(0, 600)
+    });
+  }
+  return envelope;
+}
+
+export function doctorCli(explicitPath, opts = {}) {
+  const bin = findCli(explicitPath);
+  if (!bin) {
+    throw new CliBridgeError(
+      'CLI_NOT_FOUND',
+      '未找到 lceda-pro / easyeda-pro 可执行文件，请安装嘉立创 EDA 专业版 V4.1.70+ 或通过 --cli / LCEDA_PRO_CLI 指定路径。'
+    );
+  }
+  if (opts.autoBoot) {
+    ensureBridgeRunning(bin, opts.bootTimeoutMs || 30000);
+  }
+  const res = runCli(bin, ['doctor'], { timeout: 20000 });
+  if (!res.ok) {
+    throw new CliBridgeError('CLI_DOCTOR_FAILED', `doctor 执行失败: ${JSON.stringify(res.error)}`);
+  }
+  const value = res.value || {};
+  const bridgeVersion = value.bridgeVersion || null;
+  return {
+    bin,
+    endpoint: value.endpoint || null,
+    connected: Boolean(value.connected),
+    bridgeVersion,
+    version: bridgeVersion ? String(bridgeVersion).split(/[.+-]/).slice(0, 3).join('.') : null,
+    versionMatch: value.versionMatch ?? null
+  };
+}
+
+export function ensureBridgeRunning(bin, timeoutMs = 45000) {
+  const isUp = () => {
+    try {
+      const res = runCli(bin, ['doctor'], { timeout: 15000 });
+      return Boolean(res.ok && res.value && res.value.connected);
+    } catch {
+      return false;
+    }
+  };
+  if (isUp()) return true;
+
+  try {
+    const child = spawn(bin, ['--owner'], {
+      stdio: 'ignore',
+      detached: true,
+      windowsHide: true,
+      cwd: scratchDir()
+    });
+    child.unref();
+  } catch (err) {
+    throw new CliBridgeError('CLI_BOOT_FAILED', `启动后台桥接服务失败: ${err.message}`);
+  }
+
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    sleep(1000);
+    if (isUp()) return true;
+  }
+  throw new CliBridgeError(
+    'CLI_NOT_CONNECTED',
+    '嘉立创 EDA 专业版后台桥接未能在超时时间内就绪，请确认客户端版本为 V4.1.70+ 并重试。'
+  );
+}
+
+export function resolveProjectEntry(projectPath) {
+  const abs = path.resolve(projectPath);
+  if (!fs.existsSync(abs)) {
+    throw new CliBridgeError('PROJECT_NOT_FOUND', `工程路径不存在: ${abs}`);
+  }
+  if (fs.statSync(abs).isDirectory()) {
+    const entries = fs.readdirSync(abs);
+    const hit = entries.find((name) => /\.(eprj3|eprj2|eprj)$/i.test(name));
+    if (!hit) {
+      throw new CliBridgeError(
+        'PROJECT_INDEX_NOT_FOUND',
+        `目录中未找到 .eprj3 / .eprj2 工程入口文件: ${abs}`
+      );
+    }
+    return path.join(abs, hit);
+  }
+  return abs;
+}
+
+export function openProjectSession(bin, projectPath, opts = {}) {
+  const entry = resolveProjectEntry(projectPath);
+  ensureBridgeRunning(bin, opts.bootTimeoutMs || 45000);
+
+  const args = ['open', '--path', entry, '--headless', String(opts.headless !== false)];
+  let lastRes = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    lastRes = runCli(bin, args, { timeout: opts.timeout || 120000 });
+    if (lastRes.ok && lastRes.value && lastRes.value.sessionId) {
+      sleep(1000);
+      return {
+        sessionId: String(lastRes.value.sessionId),
+        projectEntry: entry
+      };
+    }
+    ensureBridgeRunning(bin, 15000);
+    sleep(1200);
+  }
+  throw new CliBridgeError(
+    'SESSION_OPEN_FAILED',
+    `打开工程失败 (${entry}): ${JSON.stringify(lastRes?.error || lastRes).slice(0, 500)}`
+  );
+}
+
+export function closeProjectSession(bin, sessionId) {
+  if (!sessionId) return;
+  try {
+    runCli(bin, ['session', 'close', '--session', String(sessionId), '--destroy', 'true'], {
+      timeout: 30000
+    });
+  } catch {
+    // Best-effort cleanup so original errors are preserved.
+  }
+}
+
+export function invokeInSession(bin, sessionId, code, opts = {}) {
+  const scriptFile = path.join(scratchDir(), `invoke-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}.js`);
+  fs.writeFileSync(scriptFile, `'use strict';\n${code}\n`, 'utf8');
+  const args = [
+    'invoke',
+    '--session',
+    String(sessionId),
+    '--code-file',
+    scriptFile,
+    '--timeout',
+    String(opts.timeout || 120000)
+  ];
+  if (opts.args !== undefined) {
+    args.push('--args', JSON.stringify(opts.args));
+  }
+  try {
+    const res = runCli(bin, args, { timeout: (opts.timeout || 120000) + 30000 });
+    if (!res.ok) {
+      throw new CliBridgeError(
+        'CLI_INVOKE_FAILED',
+        `编辑器 API 调用失败: ${JSON.stringify(res.error || res).slice(0, 600)}`
+      );
+    }
+    return res.value;
+  } finally {
+    try {
+      fs.unlinkSync(scriptFile);
+    } catch {
+      // Ignore cleanup errors.
+    }
+  }
+}
+
+const EXPORT_NETLIST_SNIPPET = `
+async function waitReady() {
+  try { await eda.dmt_Project.waitForReady(); } catch (e) {}
+}
+await waitReady();
+let pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
+for (let i = 0; i < 40 && (!Array.isArray(pages) || pages.length === 0); i += 1) {
+  await new Promise((r) => setTimeout(r, 750));
+  pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
+}
+if (!Array.isArray(pages) || pages.length === 0) {
+  throw new Error('工程中未找到原理图页，无法导出网表');
+}
+const targetPageName = (__CLI__ && __CLI__.args && __CLI__.args.sheet) || null;
+for (const p of pages) {
+  await eda.dmt_EditorControl.openDocument(p.uuid);
+  await new Promise((r) => setTimeout(r, 400));
+}
+let focusPage = pages[pages.length - 1];
+if (targetPageName) {
+  const matched = pages.find((p) => p.name === targetPageName || p.uuid === targetPageName);
+  if (!matched) {
+    throw new Error('未找到指定原理图页: ' + targetPageName + ' (可用页面: ' + pages.map((p) => p.name).join(', ') + ')');
+  }
+  focusPage = matched;
+}
+await eda.dmt_EditorControl.openDocument(focusPage.uuid);
+await new Promise((r) => setTimeout(r, 800));
+let file = null;
+let lastErr = null;
+for (let i = 0; i < 6 && !file; i += 1) {
+  try {
+    file = await eda.sch_ManufactureData.getNetlistFile('netlist', 'JLCEDA');
+  } catch (e) {
+    lastErr = e;
+  }
+  if (!file) await new Promise((r) => setTimeout(r, 800));
+}
+if (!file) {
+  throw new Error('导出 JLCEDA 网表失败: ' + (lastErr ? String(lastErr.message || lastErr) : '返回为空'));
+}
+const text = await file.text();
+return {
+  fileName: file.name || 'netlist.json',
+  size: file.size || text.length,
+  pages: pages.map((p) => ({ name: p.name, uuid: p.uuid })),
+  focusedPage: { name: focusPage.name, uuid: focusPage.uuid },
+  text
+};
+`;
+
+export function exportProjectNetlist(projectPath, opts = {}) {
+  const bin = findCli(opts.cli);
+  if (!bin) {
+    throw new CliBridgeError(
+      'CLI_NOT_FOUND',
+      '未找到 lceda-pro / easyeda-pro 可执行文件，请安装嘉立创 EDA 专业版 V4.1.70+ 或设置 LCEDA_PRO_CLI。'
+    );
+  }
+  const { sessionId, projectEntry } = openProjectSession(bin, projectPath, {
+    headless: opts.headless !== false,
+    timeout: opts.timeout || 120000
+  });
+  try {
+    const exported = invokeInSession(bin, sessionId, EXPORT_NETLIST_SNIPPET, {
+      timeout: opts.timeout || 180000,
+      args: { sheet: opts.sheet || null }
+    });
+    let rawJson;
+    try {
+      rawJson = JSON.parse(exported.text);
+    } catch (err) {
+      throw new CliBridgeError(
+        'NETLIST_PARSE_FAILED',
+        `导出的网表不是合法 JSON: ${err.message}`,
+        { preview: String(exported.text || '').slice(0, 300) }
+      );
+    }
+    return {
+      bin,
+      projectEntry,
+      pages: exported.pages || [],
+      focusedPage: exported.focusedPage || null,
+      rawNetlist: rawJson
+    };
+  } finally {
+    if (!opts.keepSession) {
+      closeProjectSession(bin, sessionId);
+    }
+  }
+}
