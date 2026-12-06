@@ -299,6 +299,137 @@ return {
 };
 `;
 
+const EXPORT_PCB_NETLIST_SNIPPET = `
+async function waitReady() {
+  try { await eda.dmt_Project.waitForReady(); } catch (e) {}
+}
+await waitReady();
+let pcbs = await eda.dmt_Pcb.getAllPcbsInfo();
+for (let i = 0; i < 30 && (!Array.isArray(pcbs) || pcbs.length === 0); i += 1) {
+  await new Promise((r) => setTimeout(r, 600));
+  pcbs = await eda.dmt_Pcb.getAllPcbsInfo();
+}
+if (!Array.isArray(pcbs) || pcbs.length === 0) {
+  throw new Error('工程中未找到 PCB 文档，无法导出 PCB 网表');
+}
+const targetPcb = pcbs[0];
+await eda.dmt_EditorControl.openDocument(targetPcb.uuid);
+await new Promise((r) => setTimeout(r, 1000));
+let file = null;
+let lastErr = null;
+for (let i = 0; i < 6 && !file; i += 1) {
+  try {
+    file = await eda.pcb_ManufactureData.getNetlistFile('pcb-netlist', 'JLCEDA');
+  } catch (e) {
+    lastErr = e;
+  }
+  if (!file) await new Promise((r) => setTimeout(r, 800));
+}
+if (!file) {
+  throw new Error('导出 PCB JLCEDA 网表失败: ' + (lastErr ? String(lastErr.message || lastErr) : '返回为空'));
+}
+const text = await file.text();
+return {
+  pcb: { name: targetPcb.name, uuid: targetPcb.uuid },
+  fileName: file.name || 'pcb-netlist.json',
+  size: file.size || text.length,
+  text
+};
+`;
+
+const HIGHLIGHT_REFS_SNIPPET = `
+async function waitReady() {
+  try { await eda.dmt_Project.waitForReady(); } catch (e) {}
+}
+await waitReady();
+const targetRefs = new Set(((__CLI__ && __CLI__.args && __CLI__.args.refs) || []).map((r) => String(r).trim()));
+if (targetRefs.size === 0) return { highlighted: [], skipped: true };
+const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
+if (!Array.isArray(pages) || pages.length === 0) return { highlighted: [], reason: 'no schematic pages' };
+const matchedIds = [];
+const matchedRefs = [];
+for (const p of pages) {
+  await eda.dmt_EditorControl.openDocument(p.uuid);
+  await new Promise((r) => setTimeout(r, 600));
+  const comps = await eda.sch_PrimitiveComponent.getAll(undefined, true);
+  const pageIds = [];
+  for (const c of comps || []) {
+    const des = c && c.getState_Designator ? String(c.getState_Designator()).trim() : '';
+    const pid = c && c.getState_PrimitiveId ? c.getState_PrimitiveId() : null;
+    if (des && pid && targetRefs.has(des)) {
+      pageIds.push(pid);
+      matchedIds.push(pid);
+      matchedRefs.push(des);
+    }
+  }
+  if (pageIds.length > 0) {
+    try { await eda.sch_SelectControl.clearSelected(); } catch (e) {}
+    await eda.sch_SelectControl.doSelectPrimitives(pageIds);
+    try { await eda.dmt_EditorControl.zoomToSelectedPrimitives(); } catch (e) {}
+    break;
+  }
+}
+return { highlighted: [...new Set(matchedRefs)], primitiveIds: matchedIds };
+`;
+
+export function exportProjectDualNetlists(projectPath, opts = {}) {
+  const bin = findCli(opts.cli);
+  if (!bin) {
+    throw new CliBridgeError(
+      'CLI_NOT_FOUND',
+      '未找到 lceda-pro / easyeda-pro 可执行文件，请安装嘉立创 EDA 专业版 V4.1.70+ 或设置 LCEDA_PRO_CLI。'
+    );
+  }
+  const { sessionId, projectEntry } = openProjectSession(bin, projectPath, {
+    headless: opts.headless !== false,
+    timeout: opts.timeout || 120000
+  });
+  try {
+    const schExp = invokeInSession(bin, sessionId, EXPORT_NETLIST_SNIPPET, {
+      timeout: opts.timeout || 180000,
+      args: { sheet: opts.sheet || null }
+    });
+    const pcbExp = invokeInSession(bin, sessionId, EXPORT_PCB_NETLIST_SNIPPET, {
+      timeout: opts.timeout || 180000
+    });
+    let schRaw;
+    let pcbRaw;
+    try {
+      schRaw = JSON.parse(schExp.text);
+      pcbRaw = JSON.parse(pcbExp.text);
+    } catch (err) {
+      throw new CliBridgeError('NETLIST_PARSE_FAILED', `导出的原理图或 PCB 网表不是合法 JSON: ${err.message}`);
+    }
+    return {
+      bin,
+      projectEntry,
+      pages: schExp.pages || [],
+      pcb: pcbExp.pcb || null,
+      schRawNetlist: schRaw,
+      pcbRawNetlist: pcbRaw
+    };
+  } finally {
+    if (!opts.keepSession) {
+      closeProjectSession(bin, sessionId);
+    }
+  }
+}
+
+export function highlightRefsInEditor(projectPath, refs, opts = {}) {
+  const bin = findCli(opts.cli);
+  if (!bin) {
+    throw new CliBridgeError('CLI_NOT_FOUND', '未找到 lceda-pro 可执行文件，无法在编辑器中高亮定位');
+  }
+  const { sessionId } = openProjectSession(bin, projectPath, {
+    headless: false,
+    timeout: opts.timeout || 120000
+  });
+  return invokeInSession(bin, sessionId, HIGHLIGHT_REFS_SNIPPET, {
+    timeout: 60000,
+    args: { refs }
+  });
+}
+
 export function exportProjectNetlist(projectPath, opts = {}) {
   const bin = findCli(opts.cli);
   if (!bin) {
