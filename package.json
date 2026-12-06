@@ -1,0 +1,26 @@
+{
+  "name": "lceda-hardware-contract",
+  "version": "0.1.0",
+  "description": "嘉立创 EDA 专业版硬件契约测试与回归检查工具（基于 lceda-pro CLI 与真实 .eprj3 网表）",
+  "type": "module",
+  "bin": {
+    "lceda-contract": "./bin/lceda-contract.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "doctor": "node ./bin/lceda-contract.mjs doctor"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "lceda",
+    "easyeda",
+    "eda",
+    "hardware-testing",
+    "netlist",
+    "regression",
+    "cli"
+  ],
+  "license": "MIT"
+}
