@@ -3,7 +3,7 @@
   "uuid": "8f3c2a1b9e4d4f7aa1b2c3d4e5f60789",
   "displayName": "硬件契约体检 (lceda-contract)",
   "description": "在嘉立创 EDA 专业版内一键体检当前原理图与 PCB：查 0Ω 隐蔽短路、芯片非法引脚、跨域过压与图板不一致，结果直接写入底部「日志」面板并自动高亮定位。",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "publisher": "huachen19867",
   "engines": {
     "eda": "^2.2.0"
@@ -17,8 +17,10 @@
     "drc",
     "netlist"
   ],
-  "activationEvents": {},
-  "entry": "./dist/index",
+  "activationEvents": {
+    "onStartupFinished": true
+  },
+  "entry": "dist/index.js",
   "dependentExtensions": {},
   "headerMenus": {
     "sch": [
@@ -64,6 +66,6 @@
     ]
   },
   "files": {
-    "/dist/index.js": "f2d093fa0a6909e61f10b9b3d02090e8"
+    "/dist/index.js": "4a093774f87094ed79fd25aa7f2c2265"
   }
 }

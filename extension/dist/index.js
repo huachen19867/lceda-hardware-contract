@@ -1,13 +1,20 @@
 "use strict";
 var edaEsbuildExportName = (() => {
   function logInfo(msg) {
-    try { eda.sys_Log.add('[硬件体检] ' + msg, 'info'); } catch (e) {}
+    try { eda.sys_Log.add('[硬件体检] ' + msg, (typeof ESYS_LogType !== 'undefined' && ESYS_LogType.INFO) || 'info'); } catch (e) {}
   }
   function logWarn(msg) {
-    try { eda.sys_Log.add('[硬件体检] ' + msg, 'warn'); } catch (e) {}
+    try { eda.sys_Log.add('[硬件体检] ' + msg, (typeof ESYS_LogType !== 'undefined' && ESYS_LogType.WARNING) || 'warn'); } catch (e) {}
   }
   function logError(msg) {
-    try { eda.sys_Log.add('[硬件体检] ' + msg, 'error'); } catch (e) {}
+    try { eda.sys_Log.add('[硬件体检] ' + msg, (typeof ESYS_LogType !== 'undefined' && ESYS_LogType.ERROR) || 'error'); } catch (e) {}
+  }
+  function showDialog(title, content) {
+    try {
+      if (eda.sys_Dialog && typeof eda.sys_Dialog.showInformationMessage === 'function') {
+        eda.sys_Dialog.showInformationMessage(content, title);
+      }
+    } catch (e) {}
   }
   function toast(msg, type) {
     try {
@@ -144,7 +151,9 @@ var edaEsbuildExportName = (() => {
   }
 
   async function runQuickAudit() {
+    toast('正在扫描当前原理图网表，请稍候...', 'info');
     logInfo('========== 开始执行硬件契约快速体检 ==========');
+    const findings = [];
     try {
       const file = await eda.sch_ManufactureData.getNetlistFile('netlist', 'JLCEDA');
       const text = await readFileText(file);
@@ -268,10 +277,18 @@ var edaEsbuildExportName = (() => {
         if (hlCount > 0) {
           logInfo(`已在画布中自动选中并放大定位问题器件：${[...badRefs].join('、')}`);
         }
-        toast(`体检拦截：发现 ${errors} 处错误、${warns} 处警告（详见底部「日志」面板）`, errors > 0 ? 'error' : 'warn');
+        toast(`体检拦截：发现 ${errors} 处错误、${warns} 处警告（详见底部日志）`, errors > 0 ? 'error' : 'warn');
+        showDialog(
+          '硬件契约体检结果：发现问题已拦截',
+          `共扫描 ${parts.length} 个器件，发现 ${errors} 处错误、${warns} 处警告。\n涉及器件：${[...badRefs].join('、') || '无'}\n\n详细诊断与修复建议已写入底部「日志」面板，并已在画布中高亮选中问题器件。`
+        );
       } else {
         logInfo('全部基础契约、0Ω 防短接、芯片引脚与耐压检查通过（PASS）！');
         toast(`体检通过：${parts.length} 个器件全部正常`, 'success');
+        showDialog(
+          '硬件契约体检结果：全部通过 (PASS)',
+          `共扫描 ${parts.length} 个器件，未发现 0Ω 隐蔽短路、ESP32-S3 非法引脚、过压烧板风险或引脚冲突。\n\n详细记录已写入底部「日志」面板。`
+        );
       }
     } catch (err) {
       logError('体检运行异常：' + (err && err.message ? err.message : String(err)));
@@ -280,6 +297,7 @@ var edaEsbuildExportName = (() => {
   }
 
   async function runPcbSyncAudit() {
+    toast('正在核对原理图与 PCB 网表一致性，请稍候...', 'info');
     logInfo('========== 开始核对原理图 ↔ PCB 图板一致性 ==========');
     try {
       const schFile = await eda.sch_ManufactureData.getNetlistFile('netlist', 'JLCEDA');
@@ -327,9 +345,11 @@ var edaEsbuildExportName = (() => {
       if (diffs === 0) {
         logInfo(`图板贯通校验通过：原理图与 PCB 共 ${allRefs.length} 个器件、全部焊盘网络 100% 一致！`);
         toast(`图板校验通过：${allRefs.length} 个器件 100% 一致`, 'success');
+        showDialog('图板一致性核对：全部通过 (PASS)', `原理图与 PCB 共 ${allRefs.length} 个器件、全部焊盘网络 100% 一致！`);
       } else {
         logError(`图板贯通校验拦截：共发现 ${diffs} 处差异，请同步原理图到 PCB！`);
         toast(`发现 ${diffs} 处图板不一致（详见底部「日志」面板）`, 'error');
+        showDialog('图板一致性核对：发现差异', `共发现 ${diffs} 处原理图与 PCB 差异，详细位号与焊盘已写入底部「日志」面板。`);
       }
     } catch (err) {
       logError('图板校验异常：' + (err && err.message ? err.message : String(err)));
