@@ -183,21 +183,21 @@ const INDEX_HTML = `<!DOCTYPE html>
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>嘉立创 EDA 硬件契约检查台 (lceda-contract)</title>
+<title>嘉立创电路体检助手 (lceda-contract)</title>
 <style>
   :root {
     --bg: #0b1020; --panel: #111827; --panel2: #172033; --border: #263248;
-    --text: #e6edf3; --muted: #94a3b8; --accent: #38bdf8;
-    --pass: #22c55e; --fail: #ef4444; --unk: #f59e0b; --err: #a855f7;
+    --text: #f1f5f9; --muted: #94a3b8; --accent: #38bdf8;
+    --pass: #22c55e; --fail: #ef4444; --unk: #f59e0b;
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: "Microsoft YaHei", "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); }
   header {
-    display: flex; align-items: center; justify-content: space-between; gap: 16px;
-    padding: 16px 28px; background: var(--panel); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    padding: 18px 28px; background: var(--panel); border-bottom: 1px solid var(--border);
   }
-  .brand h1 { margin: 0; font-size: 20px; color: #fff; }
-  .brand small { color: var(--muted); font-size: 13px; }
+  .brand h1 { margin: 0; font-size: 22px; color: #fff; }
+  .brand p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
   .doctor-pill {
     display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px;
     border-radius: 999px; background: var(--panel2); border: 1px solid var(--border); font-size: 13px; cursor: pointer;
@@ -206,210 +206,142 @@ const INDEX_HTML = `<!DOCTYPE html>
   .dot.ok { background: var(--pass); }
   .dot.bad { background: var(--fail); }
 
-  main { max-width: 1320px; margin: 22px auto; padding: 0 22px 40px; display: grid; grid-template-columns: 420px 1fr; gap: 20px; }
-  @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+  .wrap { max-width: 1060px; margin: 26px auto; padding: 0 20px 60px; display: flex; flex-direction: column; gap: 22px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 22px; }
+  .section-title { margin: 0 0 6px; font-size: 18px; color: #fff; }
+  .section-sub { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
 
-  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
-  .card h2 { margin: 0 0 12px; font-size: 16px; color: var(--accent); display: flex; align-items: center; justify-content: space-between; }
-
-  .preset-list { display: flex; flex-direction: column; gap: 10px; }
-  .preset {
-    padding: 12px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--border);
-    cursor: pointer; transition: border-color 0.15s, transform 0.1s;
+  .demo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  @media (max-width: 820px) { .demo-grid { grid-template-columns: 1fr; } }
+  .demo-btn {
+    text-align: left; padding: 16px; border-radius: 12px; background: var(--panel2);
+    border: 1px solid var(--border); color: var(--text); cursor: pointer;
+    transition: border-color 0.15s, transform 0.12s, background 0.15s;
+    display: flex; flex-direction: column; gap: 8px;
   }
-  .preset:hover { border-color: var(--accent); transform: translateY(-1px); }
-  .preset.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-  .preset-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
-  .preset-title { font-weight: 700; font-size: 14px; color: #fff; }
-  .preset-desc { font-size: 12px; color: var(--muted); line-height: 1.5; }
-  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 700; white-space: nowrap; }
-  .badge.pass { background: rgba(34,197,94,0.18); color: #4ade80; }
-  .badge.fail { background: rgba(239,68,68,0.18); color: #f87171; }
+  .demo-btn:hover { border-color: var(--accent); background: #1c2840; transform: translateY(-2px); }
+  .demo-btn:disabled { opacity: 0.55; cursor: wait; }
+  .demo-tag { display: inline-block; width: fit-content; font-size: 12px; padding: 2px 10px; border-radius: 999px; font-weight: 700; }
+  .demo-tag.red { background: rgba(239,68,68,0.2); color: #fca5a5; }
+  .demo-tag.green { background: rgba(34,197,94,0.2); color: #86efac; }
+  .demo-name { font-size: 16px; font-weight: 800; color: #fff; }
+  .demo-desc { font-size: 13px; color: var(--muted); line-height: 1.55; }
+  .demo-cta { margin-top: auto; padding-top: 6px; font-size: 13px; font-weight: 700; color: var(--accent); }
 
-  .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
-  .tab {
-    padding: 8px 14px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--border);
-    color: var(--muted); font-size: 13px; font-weight: 700; cursor: pointer;
-  }
-  .tab.active { background: rgba(56,189,248,0.16); border-color: var(--accent); color: #fff; }
-
-  .field { margin-bottom: 12px; }
-  .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 5px; }
-  .input-row { display: flex; gap: 8px; }
+  .my-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   input[type="text"] {
-    flex: 1; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border);
-    background: #0d1117; color: #fff; font-size: 13px;
+    flex: 1; min-width: 240px; padding: 11px 14px; border-radius: 10px; border: 1px solid var(--border);
+    background: #0d1117; color: #fff; font-size: 14px;
   }
-  button {
-    padding: 9px 14px; border-radius: 8px; border: 1px solid var(--border);
-    background: var(--panel2); color: #fff; font-size: 13px; font-weight: 700; cursor: pointer;
+  button.btn {
+    padding: 11px 18px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--panel2); color: #fff; font-size: 14px; font-weight: 700; cursor: pointer;
   }
-  button:hover { border-color: var(--accent); }
-  button.primary { background: #0284c7; border-color: #38bdf8; font-size: 15px; padding: 11px 22px; }
-  button.primary:hover { background: #0369a1; }
-  button.primary:disabled { opacity: 0.5; cursor: wait; }
-  button.warn { background: #b91c1c; border-color: #f87171; }
+  button.btn:hover { border-color: var(--accent); }
+  button.btn.primary { background: #0284c7; border-color: #38bdf8; }
+  button.btn.primary:hover { background: #0369a1; }
+  button.btn.primary:disabled { opacity: 0.5; cursor: wait; }
+  button.btn.danger { background: #dc2626; border-color: #f87171; }
 
-  .actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
-  .checkbox { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); cursor: pointer; }
+  .opt-bar { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .opt-bar label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text); }
 
-  .status-banner {
-    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-    padding: 16px 18px; border-radius: 10px; margin-bottom: 16px; border: 1px solid var(--border);
+  .verdict {
+    padding: 20px 22px; border-radius: 12px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    margin-bottom: 16px; border: 1px solid var(--border);
   }
-  .status-banner.PASS { background: rgba(34,197,94,0.14); border-color: var(--pass); }
-  .status-banner.VIOLATION { background: rgba(239,68,68,0.14); border-color: var(--fail); }
-  .status-banner.UNKNOWN { background: rgba(245,158,11,0.14); border-color: var(--unk); }
-  .status-banner.ERROR { background: rgba(168,85,247,0.14); border-color: var(--err); }
-  .status-big { font-size: 20px; font-weight: 800; }
+  .verdict.PASS { background: rgba(34,197,94,0.14); border-color: var(--pass); }
+  .verdict.VIOLATION { background: rgba(239,68,68,0.15); border-color: var(--fail); }
+  .verdict.UNKNOWN, .verdict.ERROR { background: rgba(245,158,11,0.15); border-color: var(--unk); }
+  .verdict-title { font-size: 22px; font-weight: 800; color: #fff; }
+  .verdict-sub { font-size: 14px; color: #cbd5e1; margin-top: 6px; }
 
-  .rule-item {
-    padding: 12px 14px; border-radius: 10px; background: var(--panel2); border-left: 4px solid var(--border);
-    margin-bottom: 10px;
+  .issue {
+    padding: 16px 18px; border-radius: 12px; background: var(--panel2); border-left: 5px solid var(--fail);
+    margin-bottom: 12px;
   }
-  .rule-item.PASS { border-left-color: var(--pass); }
-  .rule-item.FAIL { border-left-color: var(--fail); }
-  .rule-item.UNKNOWN { border-left-color: var(--unk); }
-  .rule-head { display: flex; justify-content: space-between; gap: 10px; font-weight: 700; font-size: 14px; margin-bottom: 4px; }
-  .rule-reason { font-size: 13px; color: #e2e8f0; line-height: 1.5; }
-  .rule-hint { font-size: 12px; color: #93c5fd; margin-top: 5px; }
-
-  .empty { text-align: center; padding: 50px 20px; color: var(--muted); font-size: 14px; line-height: 1.8; }
-  details { margin-top: 14px; }
-  pre { background: #0d1117; padding: 12px; border-radius: 8px; overflow: auto; max-height: 320px; font-size: 12px; color: #cbd5e1; }
+  .issue.UNKNOWN { border-left-color: var(--unk); }
+  .issue.PASS { border-left-color: var(--pass); }
+  .issue-title { font-size: 16px; font-weight: 800; color: #fff; margin-bottom: 6px; }
+  .issue-body { font-size: 14px; color: #e2e8f0; line-height: 1.6; }
+  .issue-fix {
+    margin-top: 10px; padding: 10px 12px; border-radius: 8px;
+    background: rgba(56,189,248,0.1); border: 1px solid rgba(56,189,248,0.25);
+    font-size: 13px; color: #bae6fd;
+  }
+  .loading { text-align: center; padding: 36px 16px; color: var(--accent); font-size: 15px; line-height: 1.8; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 6px 0; }
+  pre { background: #0d1117; padding: 12px; border-radius: 8px; overflow: auto; max-height: 280px; font-size: 12px; color: #94a3b8; }
 </style>
 </head>
 <body>
 <header>
   <div class="brand">
-    <h1>嘉立创 EDA 硬件契约检查台 (lceda-contract)</h1>
-    <small>#嘉立创EDA AI生态热身赛 · 零命令行图形控制台 · 零第三方依赖</small>
+    <h1>嘉立创电路体检助手</h1>
+    <p>给电路图加一层“防烧板自动体检”：点一下按钮，自动揪出短路、电容太远、芯片脚位写错</p>
   </div>
-  <div class="doctor-pill" id="doctorPill" onclick="checkDoctor()" title="点击重新检测嘉立创 EDA 专业版连接状态">
+  <div class="doctor-pill" onclick="checkDoctor()" title="点击重新检测嘉立创 EDA 连接状态">
     <span class="dot" id="doctorDot"></span>
-    <span id="doctorText">正在检测嘉立创 EDA 连接...</span>
+    <span id="doctorText">正在连接嘉立创 EDA...</span>
   </div>
 </header>
 
-<main>
+<div class="wrap">
   <section class="card">
-    <h2>一键预设体验场景 <small style="color:var(--muted);font-weight:400;">点一下直接填入</small></h2>
-    <div class="preset-list" id="presetList"></div>
+    <h2 class="section-title">第一步：直接点下面任意一个案例，3 秒看懂它能干嘛</h2>
+    <p class="section-sub">点下去会自动调用您电脑里的嘉立创 EDA 跑一遍真实检查，不用自己选任何文件。</p>
+    <div class="demo-grid" id="demoGrid"></div>
   </section>
 
-  <section style="display:flex;flex-direction:column;gap:20px;">
-    <div class="card">
-      <h2>检查任务配置</h2>
-      <div class="tabs">
-        <div class="tab active" data-mode="check" onclick="setMode('check')">契约回归检查 (check)</div>
-        <div class="tab" data-mode="firmware-sync" onclick="setMode('firmware-sync')">固件-原理图对账 (firmware-sync)</div>
-        <div class="tab" data-mode="pcb-sync" onclick="setMode('pcb-sync')">图板贯通校验 (pcb-sync)</div>
-      </div>
-
-      <div class="field">
-        <label>嘉立创 EDA 工程目录（或 .eprj3 文件）</label>
-        <div class="input-row">
-          <input type="text" id="projectInput" placeholder="点击右侧“选择目录”或点左侧预设场景" />
-          <button onclick="pick('folder', 'projectInput')">选择目录</button>
-        </div>
-      </div>
-
-      <div class="field" id="contractField">
-        <label>硬件契约文件（JSON / YAML）</label>
-        <div class="input-row">
-          <input type="text" id="contractInput" placeholder="选择 .yaml / .json 契约文件，或点下方一键生成" />
-          <button onclick="pick('file', 'contractInput')">选择文件</button>
-          <button onclick="runInit()" title="直接从上方基准工程自动抽出初始契约模板">一键生成契约</button>
-        </div>
-      </div>
-
-      <div class="field" id="firmwareField" style="display:none;">
-        <label>嵌入式固件引脚文件（.h / .hpp / .ioc）</label>
-        <div class="input-row">
-          <input type="text" id="firmwareInput" placeholder="选择 board_pins.h 或 STM32CubeMX .ioc" />
-          <button onclick="pick('file', 'firmwareInput')">选择文件</button>
-          <input type="text" id="mcuInput" value="U1" style="max-width:90px;" placeholder="MCU位号" />
-        </div>
-      </div>
-
-      <div class="actions">
-        <button class="primary" id="runBtn" onclick="runTask()">开始体检</button>
-        <label class="checkbox" id="hlWrap">
-          <input type="checkbox" id="highlightCheck" checked />
-          违例时在嘉立创画布高亮放大
-        </label>
-        <label class="checkbox" title="开启后，在嘉立创里按 Ctrl+S 保存工程，检查台会自动重新体检！">
-          <input type="checkbox" id="watchCheck" onchange="toggleWatch()" />
-          实时监听保存 (Ctrl+S 自动体检)
-        </label>
-        <span id="watchHint" style="font-size:12px;color:var(--accent);"></span>
-      </div>
-    </div>
-
-    <div class="card" id="resultCard">
-      <h2>检查结果与定位报告</h2>
-      <div id="resultArea" class="empty">
-        点左侧任意一个预设场景（推荐先点第一个“0Ω 跳线隐蔽短路 + 画布高亮”），然后点“开始体检”即可！<br/>
-        也可以用“选择目录”选中您自己的嘉立创 .eprj3 工程，点“一键生成契约”再开始体检。
-      </div>
-    </div>
+  <section class="card" id="resultCard" style="display:none;">
+    <h2 class="section-title">体检结果</h2>
+    <div id="resultArea"></div>
   </section>
-</main>
+
+  <section class="card">
+    <h2 class="section-title">第二步：体检我自己画的嘉立创工程</h2>
+    <p class="section-sub">选一下您的工程文件夹，点“立即体检”就行，工具会自动提取检查项（不用手写规则）。</p>
+    <div class="my-row">
+      <input type="text" id="projectInput" placeholder="点右侧“选工程文件夹”，选中包含 .eprj3 的文件夹" />
+      <button class="btn" onclick="pick('folder', 'projectInput')">选工程文件夹</button>
+      <button class="btn primary" id="myRunBtn" onclick="runMyProject()">立即体检我的工程</button>
+    </div>
+    <div class="opt-bar">
+      <label><input type="checkbox" id="highlightCheck" checked /> 查出问题时，自动在嘉立创画布上放大指给我看</label>
+      <label><input type="checkbox" id="watchCheck" onchange="toggleWatch()" /> 开启自动监听（在嘉立创按 Ctrl+S 保存后自动重查）</label>
+      <span id="watchHint" style="color:var(--accent);"></span>
+    </div>
+
+    <details>
+      <summary>进阶选项（可选：指定自定义规则文件、固件对账或图板一致性核对）</summary>
+      <div style="margin-top:12px;display:flex;flex-direction:column;gap:10px;">
+        <div class="my-row">
+          <input type="text" id="contractInput" placeholder="自定义规则文件 (.yaml / .json，留空则自动从工程提取)" />
+          <button class="btn" onclick="pick('file', 'contractInput')">选规则文件</button>
+        </div>
+        <div class="my-row">
+          <input type="text" id="firmwareInput" placeholder="嵌入式固件头文件 (.h / .ioc，用于代码与电路对账)" />
+          <button class="btn" onclick="pick('file', 'firmwareInput')">选固件文件</button>
+          <input type="text" id="mcuInput" value="U1" style="max-width:90px;" placeholder="芯片位号" />
+          <button class="btn" onclick="runAdvanced('firmware-sync')">运行软硬对账</button>
+          <button class="btn" onclick="runAdvanced('pcb-sync')">运行原理图/PCB核对</button>
+        </div>
+      </div>
+    </details>
+  </section>
+</div>
 
 <script>
-let currentMode = 'check';
 let presets = [];
 let lastProject = '';
+let lastContract = '';
+let lastMode = 'check';
+let lastFirmware = '';
 let lastHighlightRefs = [];
 let watchTimer = null;
 let lastWatchDigest = null;
 let isRunningTask = false;
-
-async function toggleWatch() {
-  const on = document.getElementById('watchCheck').checked;
-  const hint = document.getElementById('watchHint');
-  if (watchTimer) {
-    clearInterval(watchTimer);
-    watchTimer = null;
-  }
-  lastWatchDigest = null;
-  if (!on) {
-    hint.textContent = '';
-    return;
-  }
-  const project = document.getElementById('projectInput').value.trim();
-  if (!project) {
-    document.getElementById('watchCheck').checked = false;
-    return alert('请先选择工程目录再开启实时监听！');
-  }
-  const initRes = await fetch('/api/watch-digest?project=' + encodeURIComponent(project)).then((x) => x.json());
-  lastWatchDigest = initRes.digest || null;
-  hint.textContent = '监听中：在嘉立创按 Ctrl+S 保存即可自动触发体检';
-  watchTimer = setInterval(async () => {
-    if (isRunningTask) return;
-    const curProj = document.getElementById('projectInput').value.trim();
-    if (!curProj) return;
-    try {
-      const r = await fetch('/api/watch-digest?project=' + encodeURIComponent(curProj)).then((x) => x.json());
-      if (r.digest && lastWatchDigest && r.digest !== lastWatchDigest) {
-        lastWatchDigest = r.digest;
-        hint.textContent = '检测到保存！正在自动重新体检...';
-        await runTask();
-        hint.textContent = '已自动更新 (' + new Date().toLocaleTimeString() + ') · 继续监听保存中';
-      } else if (r.digest && !lastWatchDigest) {
-        lastWatchDigest = r.digest;
-      }
-    } catch {}
-  }, 1500);
-}
-
-function setMode(mode) {
-  currentMode = mode;
-  document.querySelectorAll('.tab').forEach((el) => el.classList.toggle('active', el.dataset.mode === mode));
-  document.getElementById('contractField').style.display = mode === 'check' ? 'block' : 'none';
-  document.getElementById('firmwareField').style.display = mode === 'firmware-sync' ? 'block' : 'none';
-  document.getElementById('hlWrap').style.display = mode === 'pcb-sync' ? 'none' : 'inline-flex';
-}
 
 async function checkDoctor() {
   const dot = document.getElementById('doctorDot');
@@ -420,46 +352,145 @@ async function checkDoctor() {
     const r = await fetch('/api/doctor').then((x) => x.json());
     if (r.ok && r.value && r.value.connected) {
       dot.className = 'dot ok';
-      txt.textContent = '嘉立创 EDA 已连接 (桥接 ' + (r.value.bridgeVersion || '就绪') + ')';
+      txt.textContent = '已连上嘉立创 EDA';
     } else if (r.ok) {
-      dot.className = 'dot';
-      txt.textContent = '已找到 CLI（请保持嘉立创 EDA 打开，运行时会自动连接）';
+      dot.className = 'dot ok';
+      txt.textContent = '嘉立创 EDA 已就绪（点按钮自动调用）';
     } else {
       dot.className = 'dot bad';
-      txt.textContent = '未检测到 lceda-pro CLI';
+      txt.textContent = '未找到嘉立创 EDA 专业版';
     }
-  } catch (e) {
+  } catch {
     dot.className = 'dot bad';
-    txt.textContent = '检测失败: ' + e.message;
+    txt.textContent = '连接检测失败';
   }
 }
 
-async function loadPresets() {
+async function loadDemos() {
   presets = await fetch('/api/presets').then((x) => x.json());
-  const box = document.getElementById('presetList');
-  box.innerHTML = '';
-  presets.forEach((p, idx) => {
-    const div = document.createElement('div');
-    div.className = 'preset';
-    div.dataset.id = p.id;
-    div.innerHTML =
-      '<div class="preset-top"><span class="preset-title">' + esc(p.title) + '</span>' +
-      '<span class="badge ' + p.badgeType + '">' + esc(p.badge) + '</span></div>' +
-      '<div class="preset-desc">' + esc(p.desc) + '</div>';
-    div.onclick = () => selectPreset(p);
-    box.appendChild(div);
-    if (idx === 0) selectPreset(p);
-  });
+  const byId = Object.fromEntries(presets.map((p) => [p.id, p]));
+  const featured = [
+    byId['case5-bridge'] && {
+      preset: byId['case5-bridge'],
+      tag: '最直观 · 揪出隐蔽短路',
+      tagClass: 'red',
+      name: '1. 查出偷偷短路的 0Ω 电阻',
+      desc: '图里多了一颗 0Ω 跳线 R99 把两条信号短接了。点一下立刻查出来，并在嘉立创里自动高亮放大给你看。'
+    },
+    byId['case6-far'] && {
+      preset: byId['case6-far'],
+      tag: '查布局 · 量真实毫米数',
+      tagClass: 'red',
+      name: '2. 查出放得太远的滤波电容',
+      desc: '连线全对，但电容 C1 被拖远到了 15.96 毫米（安全上限 5 毫米）。普通检查查不出，这里一秒拦停。'
+    },
+    (byId['h610'] || byId['baseline-ok']) && {
+      preset: byId['h610'] || byId['baseline-ok'],
+      tag: '真实大板 · 全量体检',
+      tagClass: 'green',
+      name: byId['h610'] ? '3. 体检 1060 器件真实电脑主板' : '3. 体检正常基准电路板',
+      desc: byId['h610'] ? '直接拿一套完整的 H610 台式机主板（6529 个焊盘）做体检，看看复杂真板子全绿通过是什么效果。' : '对正常电路板跑一遍全量体检，8 项指标全部绿灯通过。'
+    }
+  ].filter(Boolean);
+
+  const grid = document.getElementById('demoGrid');
+  grid.innerHTML = '';
+  for (const item of featured) {
+    const btn = document.createElement('button');
+    btn.className = 'demo-btn';
+    btn.innerHTML =
+      '<span class="demo-tag ' + item.tagClass + '">' + esc(item.tag) + '</span>' +
+      '<div class="demo-name">' + esc(item.name) + '</div>' +
+      '<div class="demo-desc">' + esc(item.desc) + '</div>' +
+      '<div class="demo-cta">点我立即运行体验 &rarr;</div>';
+    btn.onclick = () => runPresetNow(item.preset);
+    grid.appendChild(btn);
+  }
 }
 
-function selectPreset(p) {
-  document.querySelectorAll('.preset').forEach((el) => el.classList.toggle('active', el.dataset.id === p.id));
-  setMode(p.mode);
+async function runPresetNow(p) {
   document.getElementById('projectInput').value = p.project || '';
-  if (p.contract) document.getElementById('contractInput').value = p.contract;
+  document.getElementById('contractInput').value = p.contract || '';
   if (p.firmware) document.getElementById('firmwareInput').value = p.firmware;
-  if (p.mcu) document.getElementById('mcuInput').value = p.mcu;
-  document.getElementById('highlightCheck').checked = Boolean(p.highlight);
+  await executeCheck({
+    mode: p.mode,
+    project: p.project,
+    contract: p.contract,
+    firmware: p.firmware,
+    mcu: p.mcu || 'U1',
+    highlight: document.getElementById('highlightCheck').checked && Boolean(p.highlight)
+  }, p.title);
+}
+
+async function runMyProject() {
+  const project = document.getElementById('projectInput').value.trim();
+  if (!project) return alert('请先点“选工程文件夹”选中您的嘉立创工程！');
+  let contract = document.getElementById('contractInput').value.trim();
+  if (!contract) {
+    showLoading('正在为您的工程自动提取检查规则（第一次大约需要 5 秒）...');
+    const initR = await fetch('/api/init', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ project })
+    }).then((x) => x.json());
+    if (!initR.parsed || !initR.parsed.ok) {
+      renderHumanResult(initR, '自动提取规则');
+      return;
+    }
+    contract = initR.parsed.out;
+    document.getElementById('contractInput').value = contract;
+  }
+  await executeCheck({
+    mode: 'check',
+    project,
+    contract,
+    highlight: document.getElementById('highlightCheck').checked
+  }, '我的工程体检');
+}
+
+async function runAdvanced(mode) {
+  const project = document.getElementById('projectInput').value.trim();
+  if (!project) return alert('请先选择工程文件夹！');
+  const firmware = document.getElementById('firmwareInput').value.trim();
+  if (mode === 'firmware-sync' && !firmware) return alert('请先选择固件头文件 (.h 或 .ioc)！');
+  await executeCheck({
+    mode,
+    project,
+    firmware,
+    mcu: document.getElementById('mcuInput').value.trim() || 'U1',
+    highlight: document.getElementById('highlightCheck').checked
+  }, mode === 'firmware-sync' ? '软硬对账' : '图板核对');
+}
+
+function showLoading(msg) {
+  const card = document.getElementById('resultCard');
+  card.style.display = 'block';
+  document.getElementById('resultArea').innerHTML = '<div class="loading">' + esc(msg) + '</div>';
+  card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+async function executeCheck(payload, label) {
+  if (isRunningTask) return;
+  isRunningTask = true;
+  lastMode = payload.mode;
+  lastProject = payload.project;
+  lastContract = payload.contract || '';
+  lastFirmware = payload.firmware || '';
+  document.querySelectorAll('.demo-btn, #myRunBtn').forEach((b) => { b.disabled = true; });
+  showLoading('正在调用您电脑里的嘉立创 EDA 执行【' + label + '】，大概需要 3~8 秒，请稍等...');
+  try {
+    const r = await fetch('/api/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then((x) => x.json());
+    renderHumanResult(r, label);
+  } catch (e) {
+    document.getElementById('resultArea').innerHTML = '<div class="verdict ERROR"><div class="verdict-title">运行出错了：' + esc(e.message) + '</div></div>';
+  } finally {
+    isRunningTask = false;
+    document.querySelectorAll('.demo-btn, #myRunBtn').forEach((b) => { b.disabled = false; });
+  }
 }
 
 async function pick(kind, targetId) {
@@ -467,60 +498,39 @@ async function pick(kind, targetId) {
   if (r.path) document.getElementById(targetId).value = r.path;
 }
 
-async function runInit() {
+async function toggleWatch() {
+  const on = document.getElementById('watchCheck').checked;
+  const hint = document.getElementById('watchHint');
+  if (watchTimer) { clearInterval(watchTimer); watchTimer = null; }
+  lastWatchDigest = null;
+  if (!on) { hint.textContent = ''; return; }
   const project = document.getElementById('projectInput').value.trim();
-  if (!project) return alert('请先选择或填写嘉立创 EDA 工程目录！');
-  const btn = document.getElementById('runBtn');
-  btn.disabled = true;
-  document.getElementById('resultArea').innerHTML = '<div class="empty">正在调用嘉立创 EDA 导出真实网表并生成契约模板，请稍候几秒...</div>';
-  try {
-    const r = await fetch('/api/init', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ project })
-    }).then((x) => x.json());
-    if (r.parsed && r.parsed.ok) {
-      document.getElementById('contractInput').value = r.parsed.out;
-      document.getElementById('resultArea').innerHTML =
-        '<div class="status-banner PASS"><div class="status-big">已自动生成初始契约模板（共 ' + r.parsed.rules + ' 条规则）</div></div>' +
-        '<div class="rule-item PASS"><div class="rule-reason">保存路径：' + esc(r.parsed.out) + '<br/>现在直接点击上方“开始体检”即可验证！</div></div>';
-    } else {
-      renderResult(r);
-    }
-  } finally {
-    btn.disabled = false;
+  if (!project) {
+    document.getElementById('watchCheck').checked = false;
+    return alert('请先点上面任一案例运行一次，或先选中您自己的工程文件夹！');
   }
-}
-
-async function runTask() {
-  const project = document.getElementById('projectInput').value.trim();
-  const contract = document.getElementById('contractInput').value.trim();
-  const firmware = document.getElementById('firmwareInput').value.trim();
-  const mcu = document.getElementById('mcuInput').value.trim() || 'U1';
-  const highlight = document.getElementById('highlightCheck').checked;
-  if (!project) return alert('请先选择嘉立创 EDA 工程目录或点左侧预设场景！');
-
-  const btn = document.getElementById('runBtn');
-  isRunningTask = true;
-  btn.disabled = true;
-  btn.textContent = '正在调用嘉立创 EDA 体检中...';
-  document.getElementById('resultArea').innerHTML = '<div class="empty">正在通过嘉立创 EDA 专业版导出真实网表并核验物理快照，请稍候几秒...</div>';
-
-  try {
-    const r = await fetch('/api/run', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode: currentMode, project, contract, firmware, mcu, highlight })
-    }).then((x) => x.json());
-    lastProject = project;
-    renderResult(r);
-  } catch (e) {
-    document.getElementById('resultArea').innerHTML = '<div class="status-banner ERROR"><div class="status-big">请求异常：' + esc(e.message) + '</div></div>';
-  } finally {
-    isRunningTask = false;
-    btn.disabled = false;
-    btn.textContent = '开始体检';
-  }
+  const initRes = await fetch('/api/watch-digest?project=' + encodeURIComponent(project)).then((x) => x.json());
+  lastWatchDigest = initRes.digest || null;
+  hint.textContent = '已开启：在嘉立创改完图按 Ctrl+S 保存，这里会自动重查';
+  watchTimer = setInterval(async () => {
+    if (isRunningTask || !lastProject) return;
+    try {
+      const r = await fetch('/api/watch-digest?project=' + encodeURIComponent(lastProject)).then((x) => x.json());
+      if (r.digest && lastWatchDigest && r.digest !== lastWatchDigest) {
+        lastWatchDigest = r.digest;
+        hint.textContent = '检测到您刚保存了图纸，正在自动重新体检...';
+        await executeCheck({
+          mode: lastMode,
+          project: lastProject,
+          contract: lastContract,
+          firmware: lastFirmware,
+          mcu: document.getElementById('mcuInput').value.trim() || 'U1',
+          highlight: document.getElementById('highlightCheck').checked
+        }, '保存后自动复查');
+        hint.textContent = '已于 ' + new Date().toLocaleTimeString() + ' 自动复查完，继续监听中';
+      }
+    } catch {}
+  }, 1500);
 }
 
 async function triggerHighlight() {
@@ -531,61 +541,77 @@ async function triggerHighlight() {
     body: JSON.stringify({ project: lastProject, refs: lastHighlightRefs })
   }).then((x) => x.json());
   if (r.ok) {
-    alert('已在嘉立创 EDA 画布中选中并缩放定位：' + lastHighlightRefs.join(', ') + '（请切到嘉立创窗口查看！）');
+    alert('已经在嘉立创 EDA 里帮您选中并放大定位了：' + lastHighlightRefs.join('、') + '，切过去就能看到！');
   } else {
-    alert('高亮失败：' + (r.error || '未知错误'));
+    alert('高亮失败：' + (r.error || '请确认嘉立创 EDA 窗口处于打开状态'));
   }
 }
 
-function renderResult(resp) {
+function humanTitle(rule) {
+  if (rule.type === 'must_not_reach' || rule.type === 'isolated') return '发现隐蔽短路风险';
+  if (rule.type === 'decoupling_distance') return '滤波电容放得太远了';
+  if (rule.type === 'voltage_domain') return '发现电压不匹配 / 可能烧芯片';
+  if (rule.type === 'firmware-device-model' || rule.type === 'firmware-sync') return '代码引脚和电路对不上';
+  if (rule.type === 'pcb-sync') return '原理图和 PCB 焊盘不一致';
+  if (rule.type === 'connected') return '关键连线接错或断开了';
+  return rule.description || rule.id;
+}
+
+function renderHumanResult(resp, label) {
+  const card = document.getElementById('resultCard');
+  card.style.display = 'block';
   const area = document.getElementById('resultArea');
   const p = resp.parsed;
   if (!p) {
-    area.innerHTML = '<div class="status-banner ERROR"><div class="status-big">执行异常 (退出码 ' + resp.exitCode + ')</div></div><pre>' + esc(resp.stderr || resp.stdout) + '</pre>';
+    area.innerHTML = '<div class="verdict ERROR"><div class="verdict-title">运行没成功，请检查嘉立创 EDA 是否已打开</div></div><pre>' + esc(resp.stderr || resp.stdout) + '</pre>';
     return;
   }
 
   const st = p.status || (p.ok ? 'PASS' : 'ERROR');
-  const labelMap = {
-    PASS: 'PASS · 全部通过 (退出码 0)',
-    VIOLATION: 'VIOLATION · 发现违例已拦截 (退出码 1)',
-    ERROR: 'ERROR · 输入或配置异常 (退出码 2)',
-    UNKNOWN: 'UNKNOWN · 关键证据不足拒签 (退出码 3)'
-  };
   lastHighlightRefs = (p.highlightTargets && p.highlightTargets.schRefs) || [];
-
-  let html = '<div class="status-banner ' + esc(st) + '"><div><div class="status-big">' + esc(labelMap[st] || st) + '</div>';
-  if (p.summary) {
-    html += '<div style="font-size:13px;color:var(--muted);margin-top:4px;">共 ' + p.summary.total + ' 条规则 | 通过 ' + p.summary.passed + ' | 失败 ' + p.summary.failed + ' | 未知 ' + (p.summary.unknown || 0) + '</div>';
-  }
-  if (p.netlistStats) {
-    html += '<div style="font-size:12px;color:var(--muted);margin-top:2px;">网表规模：器件 ' + p.netlistStats.parts + ' 个 · 引脚 ' + p.netlistStats.pins + ' 个 · 网络 ' + p.netlistStats.nets + ' 条</div>';
-  }
-  html += '</div>';
-  if (lastHighlightRefs.length > 0) {
-    html += '<button class="warn" onclick="triggerHighlight()">在嘉立创画布高亮定位 (' + esc(lastHighlightRefs.join(', ')) + ')</button>';
-  }
-  html += '</div>';
-
-  if (p.error) {
-    html += '<div class="rule-item FAIL"><div class="rule-head"><span>' + esc(p.error.code) + '</span><span>ERROR</span></div><div class="rule-reason">' + esc(p.error.message) + '</div></div>';
-  }
-
   const items = Array.isArray(p.results) ? p.results : [];
-  // Sort FAIL & UNKNOWN to the top so user sees problems immediately
-  const sorted = [...items].sort((a, b) => {
-    const rank = (x) => (x.state === 'FAIL' ? 0 : x.state === 'UNKNOWN' ? 1 : 2);
-    return rank(a) - rank(b);
-  });
-  for (const r of sorted) {
-    html += '<div class="rule-item ' + esc(r.state) + '">' +
-      '<div class="rule-head"><span>[' + esc(r.state) + '] ' + esc(r.id) + ' (' + esc(r.type) + ')</span></div>' +
-      '<div class="rule-reason">' + esc(r.reason || '') + '</div>' +
-      (r.fixHint ? '<div class="rule-hint">修复建议：' + esc(r.fixHint) + '</div>' : '') +
+  const badItems = items.filter((x) => x.state !== 'PASS');
+  const passItems = items.filter((x) => x.state === 'PASS');
+
+  let title = '体检全部通过，可以放心往下走！';
+  let sub = '一共查了 ' + items.length + ' 项关键电路指标，全部正常，没有发现短路、烧板或布局超限。';
+  if (st === 'VIOLATION') {
+    title = '拦住了！发现 ' + badItems.length + ' 个必须先修的硬件问题';
+    sub = '其余 ' + passItems.length + ' 项正常；请看下面标红的问题和修改建议。';
+  } else if (st === 'UNKNOWN') {
+    title = '暂时不能放行：有 ' + badItems.length + ' 项缺少关键数据';
+    sub = '工具宁可拦下来让你确认，也绝不糊弄给绿灯。';
+  } else if (st === 'ERROR') {
+    title = '检查未能完成：输入或配置有误';
+    sub = (p.error && p.error.message) || '请检查工程路径是否正确。';
+  }
+
+  let html = '<div class="verdict ' + esc(st) + '"><div><div class="verdict-title">' + esc(title) + '</div><div class="verdict-sub">' + esc(sub) + '</div></div>';
+  if (lastHighlightRefs.length > 0) {
+    html += '<button class="btn danger" onclick="triggerHighlight()">在嘉立创里指给我看 (' + esc(lastHighlightRefs.join('、')) + ')</button>';
+  }
+  html += '</div>';
+
+  for (const r of badItems) {
+    html += '<div class="issue ' + esc(r.state) + '">' +
+      '<div class="issue-title">' + esc(humanTitle(r)) + ' <span style="font-size:12px;color:var(--muted);font-weight:400;">(' + esc(r.id) + ')</span></div>' +
+      '<div class="issue-body">' + esc(r.reason || '') + '</div>' +
+      (r.fixHint ? '<div class="issue-fix"><strong>怎么修：</strong>' + esc(r.fixHint) + '</div>' : '') +
       '</div>';
   }
 
-  html += '<details><summary style="cursor:pointer;color:var(--muted);font-size:13px;">查看完整结构化 JSON 证据</summary><pre>' + esc(JSON.stringify(p, null, 2)) + '</pre></details>';
+  if (passItems.length > 0) {
+    html += '<details><summary>其余 ' + passItems.length + ' 项检查全部通过（点此展开明细）</summary>';
+    for (const r of passItems) {
+      html += '<div class="issue PASS" style="padding:10px 14px;margin-top:8px;">' +
+        '<div style="font-weight:700;font-size:14px;">[通过] ' + esc(r.description || r.id) + '</div>' +
+        '<div style="font-size:13px;color:var(--muted);margin-top:4px;">' + esc(r.reason || '') + '</div>' +
+        '</div>';
+    }
+    html += '</details>';
+  }
+
+  html += '<details><summary>技术细节（原始 JSON 证据）</summary><pre>' + esc(JSON.stringify(p, null, 2)) + '</pre></details>';
   area.innerHTML = html;
 }
 
@@ -594,7 +620,7 @@ function esc(s) {
 }
 
 checkDoctor();
-loadPresets();
+loadDemos();
 </script>
 </body>
 </html>`;
