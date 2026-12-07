@@ -11,7 +11,9 @@ var edaEsbuildExportName = (() => {
   }
   function showDialog(title, content) {
     try {
-      if (eda.sys_Dialog && typeof eda.sys_Dialog.showInformationMessage === 'function') {
+      if (eda.sys_MessageBox && typeof eda.sys_MessageBox.showInformationMessage === 'function') {
+        eda.sys_MessageBox.showInformationMessage(content, title);
+      } else if (eda.sys_Dialog && typeof eda.sys_Dialog.showInformationMessage === 'function') {
         eda.sys_Dialog.showInformationMessage(content, title);
       }
     } catch (e) {}

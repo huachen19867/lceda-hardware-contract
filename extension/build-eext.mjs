@@ -9,7 +9,6 @@ const __dirname = path.dirname(__filename);
 
 const manifestPath = path.join(__dirname, 'extension.json');
 const indexPath = path.join(__dirname, 'dist', 'index.js');
-const zipPath = path.join(__dirname, 'lceda-hardware-contract.zip');
 const eextPath = path.join(__dirname, 'lceda-hardware-contract.eext');
 
 // Verify syntax of dist/index.js
@@ -25,14 +24,25 @@ manifest.files = {
 };
 fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 
-if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath);
 if (fs.existsSync(eextPath)) fs.unlinkSync(eextPath);
 
-const ps = `Compress-Archive -Path '${manifestPath}','${path.join(__dirname, 'dist')}' -DestinationPath '${zipPath}' -Force`;
+// Build ZIP with strict POSIX forward-slash entry paths ('dist/index.js', 'extension.json')
+// PowerShell Compress-Archive uses Windows backslashes ('dist\index.js'), which breaks LCEDA Pro's loader!
+const ps = [
+  'Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem;',
+  `$z = [System.IO.Compression.ZipFile]::Open('${eextPath}', [System.IO.Compression.ZipArchiveMode]::Create);`,
+  'try {',
+  `  [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z, '${manifestPath}', 'extension.json', [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null;`,
+  `  [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z, '${indexPath}', 'dist/index.js', [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null;`,
+  '} finally { $z.Dispose() }',
+  `$r = [System.IO.Compression.ZipFile]::OpenRead('${eextPath}');`,
+  'try { $r.Entries | ForEach-Object { Write-Output ($_.FullName + " (" + $_.Length + "B)") } } finally { $r.Dispose() }'
+].join(' ');
+
 const res = spawnSync('powershell.exe', ['-NoProfile', '-Command', ps], { encoding: 'utf8' });
 if (res.status !== 0) {
-  throw new Error(`Compress-Archive failed:\n${res.stderr}`);
+  throw new Error(`Zip build failed:\n${res.stderr}`);
 }
 
-fs.renameSync(zipPath, eextPath);
+console.log('ZIP entries:\n' + res.stdout.trim());
 console.log('Built native LCEDA Pro extension:', eextPath, `(${fs.statSync(eextPath).size} bytes, md5=${md5})`);
