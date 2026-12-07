@@ -8,7 +8,7 @@
   :root {
     --bg: #0d1117; --panel: #161b22; --panel2: #1f2630; --border: #30363d;
     --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff;
-    --pass: #3fb950; --fail: #f85149; --amber: #d29922;
+    --pass: #3fb950; --fail: #f85149; --unk: #d29922;
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); padding: 28px; line-height: 1.55; }
@@ -19,12 +19,14 @@
   .status-pill { padding: 8px 18px; border-radius: 999px; font-weight: 700; font-size: 14px; letter-spacing: 0.5px; white-space: nowrap; }
   .status-pill.pass { background: rgba(63,185,80,0.16); color: var(--pass); border: 1px solid var(--pass); }
   .status-pill.fail { background: rgba(248,81,73,0.16); color: var(--fail); border: 1px solid var(--fail); }
-  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .status-pill.unk { background: rgba(210,153,34,0.16); color: var(--unk); border: 1px solid var(--unk); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 18px; }
   .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 18px; }
   .card .k { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
   .card .v { font-size: 24px; font-weight: 700; }
   .card .v.pass { color: var(--pass); }
   .card .v.fail { color: var(--fail); }
+  .card .v.unk { color: var(--unk); }
   .toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
   .filters { display: flex; gap: 8px; }
   .btn { background: var(--panel); color: var(--text); border: 1px solid var(--border); padding: 7px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; }
@@ -37,11 +39,12 @@
   .badge { display: inline-block; padding: 3px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; }
   .badge.pass { background: rgba(63,185,80,0.18); color: var(--pass); }
   .badge.fail { background: rgba(248,81,73,0.18); color: var(--fail); }
+  .badge.unk { background: rgba(210,153,34,0.18); color: var(--unk); }
   .type-pill { font-size: 12px; color: var(--accent); background: rgba(88,166,255,0.12); padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
   code { font-family: Consolas, Menlo, monospace; font-size: 12.5px; color: #c9d1d9; }
   .desc { font-weight: 600; margin-bottom: 4px; }
   .reason { font-size: 13.5px; color: #d0d7de; }
-  .loc { margin-top: 6px; font-size: 12.5px; color: var(--amber); }
+  .loc { margin-top: 6px; font-size: 12.5px; color: var(--unk); }
   .fix { margin-top: 4px; font-size: 12.5px; color: var(--accent); }
   .hidden { display: none; }
 </style>
@@ -51,7 +54,7 @@
   <div class="header">
     <div>
       <div class="title">原理图-PCB 网表贯通校验</div>
-      <div class="sub">工程：D:\AI\Codex\Zaqizaba\嘉立创参赛\examples\esp32-i2c-demo\case1-layout-moved\esp32-i2c-layout-moved.eprj3 &nbsp;|&nbsp; 网表规模：原理图(器件 5 / 引脚 14 / 网络 4) ↔ PCB(器件 5 / 焊盘 14 / 网络 4)</div>
+      <div class="sub">工程：D:\AI\Codex\Zaqizaba\嘉立创参赛\examples\esp32-i2c-demo\baseline\esp32-i2c-baseline.eprj3 &nbsp;|&nbsp; 网表规模：原理图(器件 5 / 引脚 14 / 网络 4) ↔ PCB(器件 5 / 焊盘 14 / 网络 4)</div>
     </div>
     <div class="status-pill pass">PASS · EXIT 0</div>
   </div>
@@ -59,19 +62,21 @@
     <div class="card"><div class="k">总检查项</div><div class="v">5</div></div>
     <div class="card"><div class="k">通过</div><div class="v pass">5</div></div>
     <div class="card"><div class="k">失败</div><div class="v fail">0</div></div>
+    <div class="card"><div class="k">未知</div><div class="v unk">0</div></div>
     <div class="card"><div class="k">退出码</div><div class="v">0</div></div>
   </div>
   <div class="toolbar">
     <div class="filters">
       <button class="btn active" data-filter="all">全部 (5)</button>
       <button class="btn" data-filter="fail">仅失败 (0)</button>
+      <button class="btn" data-filter="unk">仅未知 (0)</button>
       <button class="btn" data-filter="pass">仅通过 (5)</button>
     </div>
     <div class="meta">由 lceda-contract 生成 · #嘉立创EDA AI生态热身赛</div>
   </div>
   <table>
     <thead>
-      <tr><th style="width:84px">状态</th><th style="width:200px">规则 ID</th><th style="width:130px">类型</th><th>结论、定位与修复建议</th></tr>
+      <tr><th style="width:94px">状态</th><th style="width:200px">规则 ID</th><th style="width:140px">类型</th><th>结论、定位与修复建议</th></tr>
     </thead>
     <tbody>
       
