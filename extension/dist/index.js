@@ -234,10 +234,10 @@ var edaEsbuildExportName = (() => {
             }
           }
         }
-        // W25Q128JW (1.8V Flash) on 3.3V / 5V rail
+        // W25Q128JW (1.8V Flash) on 3.3V / 5V rail (including +3V3_DUAL, +5V_USB, etc.)
         if (/W25Q128JW|25Q128JW/.test(modelStr)) {
           for (const [pinNum, net] of Object.entries(p.pins)) {
-            if (/^(3V3|3\.3V|VCC_3V3|3P3V|5V|VBUS)$/i.test(net)) {
+            if (/^(?:\+)?(?:3V3|3\.3V|3P3V|VCC_?3V3|VDD_?3V3|5V|VCC_?5V|VBUS)(?:_[A-Z0-9]+)?$/i.test(net)) {
               errors += 1;
               badRefs.add(p.ref);
               logError(`【过压烧板风险】${p.ref} (${p.mfgPart || p.value}) 为 1.8V 芯片（绝对上限 2.5V），但引脚 ${pinNum} 接到了高压轨 ${net}！`);
@@ -247,7 +247,7 @@ var edaEsbuildExportName = (() => {
         // BME280 on 5V rail
         if (/BME280/.test(modelStr)) {
           for (const [pinNum, net] of Object.entries(p.pins)) {
-            if (/^(5V|VBUS|VCC_5V)$/i.test(net)) {
+            if (/^(?:\+)?(?:5V|VBUS|VCC_?5V)(?:_[A-Z0-9]+)?$/i.test(net)) {
               errors += 1;
               badRefs.add(p.ref);
               logError(`【过压烧板风险】${p.ref} (BME280 上限 3.6V) 引脚 ${pinNum} 接入了 5V 电源轨 ${net}！`);

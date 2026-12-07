@@ -537,20 +537,25 @@ async function toggleWatch() {
   lastWatchDigest = initRes.digest || null;
   hint.textContent = '已开启：在嘉立创改完图按 Ctrl+S 保存，这里会自动重查';
   watchTimer = setInterval(async () => {
-    if (isRunningTask || !lastProject) return;
+    const targetProj = lastProject || document.getElementById('projectInput').value.trim();
+    if (isRunningTask || !targetProj) return;
     try {
-      const r = await fetch('/api/watch-digest?project=' + encodeURIComponent(lastProject)).then((x) => x.json());
+      const r = await fetch('/api/watch-digest?project=' + encodeURIComponent(targetProj)).then((x) => x.json());
       if (r.digest && lastWatchDigest && r.digest !== lastWatchDigest) {
         lastWatchDigest = r.digest;
         hint.textContent = '检测到您刚保存了图纸，正在自动重新体检...';
-        await executeCheck({
-          mode: lastMode,
-          project: lastProject,
-          contract: lastContract,
-          firmware: lastFirmware,
-          mcu: document.getElementById('mcuInput').value.trim() || 'U1',
-          highlight: document.getElementById('highlightCheck').checked
-        }, '保存后自动复查');
+        if (!lastContract && lastMode === 'check') {
+          await runMyProject();
+        } else {
+          await executeCheck({
+            mode: lastMode,
+            project: targetProj,
+            contract: lastContract,
+            firmware: lastFirmware,
+            mcu: document.getElementById('mcuInput').value.trim() || 'U1',
+            highlight: document.getElementById('highlightCheck').checked
+          }, '保存后自动复查');
+        }
         hint.textContent = '已于 ' + new Date().toLocaleTimeString() + ' 自动复查完，继续监听中';
       }
     } catch {}
