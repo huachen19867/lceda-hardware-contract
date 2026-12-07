@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -154,6 +155,27 @@ function pickPathNative(kind = 'folder') {
   });
   const picked = (res.stdout || '').trim();
   return picked || null;
+}
+
+function computeProjectWatchDigest(projectPath) {
+  if (!projectPath) return null;
+  const abs = path.resolve(projectPath);
+  if (!fs.existsSync(abs)) return null;
+  const dir = fs.statSync(abs).isDirectory() ? abs : path.dirname(abs);
+  const hash = crypto.createHash('sha256');
+  const walk = (d) => {
+    for (const ent of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const full = path.join(d, ent.name);
+      if (ent.isDirectory()) {
+        walk(full);
+      } else if (/\.(esch2|epcb2|eprj3)$/i.test(ent.name)) {
+        const st = fs.statSync(full);
+        hash.update(`${path.relative(dir, full)}:${st.size}:${Math.floor(st.mtimeMs)}\n`);
+      }
+    }
+  };
+  walk(dir);
+  return hash.digest('hex');
 }
 
 const INDEX_HTML = `<!DOCTYPE html>
@@ -314,8 +336,13 @@ const INDEX_HTML = `<!DOCTYPE html>
         <button class="primary" id="runBtn" onclick="runTask()">开始体检</button>
         <label class="checkbox" id="hlWrap">
           <input type="checkbox" id="highlightCheck" checked />
-          发现违例时自动在嘉立创画布中高亮放大
+          违例时在嘉立创画布高亮放大
         </label>
+        <label class="checkbox" title="开启后，在嘉立创里按 Ctrl+S 保存工程，检查台会自动重新体检！">
+          <input type="checkbox" id="watchCheck" onchange="toggleWatch()" />
+          实时监听保存 (Ctrl+S 自动体检)
+        </label>
+        <span id="watchHint" style="font-size:12px;color:var(--accent);"></span>
       </div>
     </div>
 
@@ -334,6 +361,47 @@ let currentMode = 'check';
 let presets = [];
 let lastProject = '';
 let lastHighlightRefs = [];
+let watchTimer = null;
+let lastWatchDigest = null;
+let isRunningTask = false;
+
+async function toggleWatch() {
+  const on = document.getElementById('watchCheck').checked;
+  const hint = document.getElementById('watchHint');
+  if (watchTimer) {
+    clearInterval(watchTimer);
+    watchTimer = null;
+  }
+  lastWatchDigest = null;
+  if (!on) {
+    hint.textContent = '';
+    return;
+  }
+  const project = document.getElementById('projectInput').value.trim();
+  if (!project) {
+    document.getElementById('watchCheck').checked = false;
+    return alert('请先选择工程目录再开启实时监听！');
+  }
+  const initRes = await fetch('/api/watch-digest?project=' + encodeURIComponent(project)).then((x) => x.json());
+  lastWatchDigest = initRes.digest || null;
+  hint.textContent = '监听中：在嘉立创按 Ctrl+S 保存即可自动触发体检';
+  watchTimer = setInterval(async () => {
+    if (isRunningTask) return;
+    const curProj = document.getElementById('projectInput').value.trim();
+    if (!curProj) return;
+    try {
+      const r = await fetch('/api/watch-digest?project=' + encodeURIComponent(curProj)).then((x) => x.json());
+      if (r.digest && lastWatchDigest && r.digest !== lastWatchDigest) {
+        lastWatchDigest = r.digest;
+        hint.textContent = '检测到保存！正在自动重新体检...';
+        await runTask();
+        hint.textContent = '已自动更新 (' + new Date().toLocaleTimeString() + ') · 继续监听保存中';
+      } else if (r.digest && !lastWatchDigest) {
+        lastWatchDigest = r.digest;
+      }
+    } catch {}
+  }, 1500);
+}
 
 function setMode(mode) {
   currentMode = mode;
@@ -433,6 +501,7 @@ async function runTask() {
   if (!project) return alert('请先选择嘉立创 EDA 工程目录或点左侧预设场景！');
 
   const btn = document.getElementById('runBtn');
+  isRunningTask = true;
   btn.disabled = true;
   btn.textContent = '正在调用嘉立创 EDA 体检中...';
   document.getElementById('resultArea').innerHTML = '<div class="empty">正在通过嘉立创 EDA 专业版导出真实网表并核验物理快照，请稍候几秒...</div>';
@@ -448,6 +517,7 @@ async function runTask() {
   } catch (e) {
     document.getElementById('resultArea').innerHTML = '<div class="status-banner ERROR"><div class="status-big">请求异常：' + esc(e.message) + '</div></div>';
   } finally {
+    isRunningTask = false;
     btn.disabled = false;
     btn.textContent = '开始体检';
   }
@@ -560,6 +630,11 @@ export function startWebUi(opts = {}) {
       if (req.method === 'GET' && urlObj.pathname === '/api/pick-path') {
         const kind = urlObj.searchParams.get('kind') || 'folder';
         sendJson({ path: pickPathNative(kind) });
+        return;
+      }
+      if (req.method === 'GET' && urlObj.pathname === '/api/watch-digest') {
+        const proj = urlObj.searchParams.get('project') || '';
+        sendJson({ digest: computeProjectWatchDigest(proj) });
         return;
       }
       if (req.method === 'POST' && urlObj.pathname === '/api/init') {
