@@ -261,19 +261,43 @@ for (let i = 0; i < 40 && (!Array.isArray(pages) || pages.length === 0); i += 1)
 if (!Array.isArray(pages) || pages.length === 0) {
   throw new Error('工程中未找到原理图页，无法导出网表');
 }
+const targetSheetUuids = Array.isArray(__CLI__ && __CLI__.args && __CLI__.args.sheetUuids)
+  ? __CLI__.args.sheetUuids
+  : null;
 const targetPageName = (__CLI__ && __CLI__.args && __CLI__.args.sheet) || null;
-for (const p of pages) {
+const requireExplicitSheets = Boolean(__CLI__ && __CLI__.args && __CLI__.args.requireExplicitSheets);
+
+let targetPages = [];
+if (targetSheetUuids && targetSheetUuids.length > 0) {
+  const byUuid = new Map(pages.map((p) => [p.uuid, p]));
+  const missing = [];
+  for (const id of targetSheetUuids) {
+    if (byUuid.has(id)) targetPages.push(byUuid.get(id));
+    else missing.push(id);
+  }
+  if (missing.length > 0) {
+    throw new Error('目标原理图页 UUID 未全部命中 (缺失: ' + missing.join(', ') + '; 可用页面: ' + pages.map((p) => p.name + '(' + p.uuid + ')').join(', ') + ')');
+  }
+} else if (targetPageName) {
+  const matches = pages.filter((p) => p.name === targetPageName || p.uuid === targetPageName);
+  if (matches.length === 0) {
+    throw new Error('未找到指定原理图页: ' + targetPageName + ' (可用页面: ' + pages.map((p) => p.name + '(' + p.uuid + ')').join(', ') + ')');
+  }
+  if (matches.length > 1) {
+    throw new Error('存在多个同名原理图页 "' + targetPageName + '"，请通过 --board 或原理图页 UUID 精确指定: ' + matches.map((p) => p.name + '(' + p.uuid + ')').join(', '));
+  }
+  targetPages = matches;
+} else if (requireExplicitSheets) {
+  throw new Error('已启用严格选板模式但未解析到任何目标原理图页 UUID，拒绝回退导出工程全部页面');
+} else {
+  targetPages = pages;
+}
+
+for (const p of targetPages) {
   await eda.dmt_EditorControl.openDocument(p.uuid);
   await new Promise((r) => setTimeout(r, 400));
 }
-let focusPage = pages[pages.length - 1];
-if (targetPageName) {
-  const matched = pages.find((p) => p.name === targetPageName || p.uuid === targetPageName);
-  if (!matched) {
-    throw new Error('未找到指定原理图页: ' + targetPageName + ' (可用页面: ' + pages.map((p) => p.name).join(', ') + ')');
-  }
-  focusPage = matched;
-}
+const focusPage = targetPages[targetPages.length - 1];
 await eda.dmt_EditorControl.openDocument(focusPage.uuid);
 await new Promise((r) => setTimeout(r, 800));
 let file = null;
@@ -312,7 +336,22 @@ for (let i = 0; i < 30 && (!Array.isArray(pcbs) || pcbs.length === 0); i += 1) {
 if (!Array.isArray(pcbs) || pcbs.length === 0) {
   throw new Error('工程中未找到 PCB 文档，无法导出 PCB 网表');
 }
-const targetPcb = pcbs[0];
+const requestedPcb = (__CLI__ && __CLI__.args && __CLI__.args.pcb) || null;
+let targetPcb = null;
+if (requestedPcb) {
+  const hits = pcbs.filter((p) => p.uuid === requestedPcb || p.name === requestedPcb);
+  if (hits.length === 0) {
+    throw new Error('未找到指定 PCB: ' + requestedPcb + ' (可用 PCB: ' + pcbs.map((p) => p.name).join(', ') + ')');
+  }
+  if (hits.length > 1) {
+    throw new Error('存在多个同名 PCB "' + requestedPcb + '"，请传 UUID');
+  }
+  targetPcb = hits[0];
+} else if (pcbs.length === 1) {
+  targetPcb = pcbs[0];
+} else {
+  throw new Error('工程包含多个 PCB (' + pcbs.map((p) => p.name).join(', ') + ')，拒绝盲取第一个，请显式指定 --pcb');
+}
 await eda.dmt_EditorControl.openDocument(targetPcb.uuid);
 await new Promise((r) => setTimeout(r, 1000));
 let file = null;
@@ -387,10 +426,15 @@ export function exportProjectDualNetlists(projectPath, opts = {}) {
   try {
     const schExp = invokeInSession(bin, sessionId, EXPORT_NETLIST_SNIPPET, {
       timeout: opts.timeout || 180000,
-      args: { sheet: opts.sheet || null }
+      args: {
+        sheet: opts.sheet || null,
+        sheetUuids: Array.isArray(opts.sheetUuids) ? opts.sheetUuids : null,
+        requireExplicitSheets: Boolean(opts.requireExplicitSheets)
+      }
     });
     const pcbExp = invokeInSession(bin, sessionId, EXPORT_PCB_NETLIST_SNIPPET, {
-      timeout: opts.timeout || 180000
+      timeout: opts.timeout || 180000,
+      args: { pcb: opts.pcb || null }
     });
     let schRaw;
     let pcbRaw;
@@ -445,7 +489,11 @@ export function exportProjectNetlist(projectPath, opts = {}) {
   try {
     const exported = invokeInSession(bin, sessionId, EXPORT_NETLIST_SNIPPET, {
       timeout: opts.timeout || 180000,
-      args: { sheet: opts.sheet || null }
+      args: {
+        sheet: opts.sheet || null,
+        sheetUuids: Array.isArray(opts.sheetUuids) ? opts.sheetUuids : null,
+        requireExplicitSheets: Boolean(opts.requireExplicitSheets)
+      }
     });
     let rawJson;
     try {

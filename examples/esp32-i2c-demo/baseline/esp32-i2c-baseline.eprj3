@@ -1,10 +1,10 @@
 {
   "name": "esp32-i2c-baseline",
-  "owner_uuid": "054c6ff1e05dc6abb6a997a5b8f9bebd",
-  "creator_uuid": "054c6ff1e05dc6abb6a997a5b8f9bebd",
-  "created_at": "2026-12-06 21:34:02",
-  "updated_at": "2026-12-06 21:34:02",
-  "modifier_uuid": "054c6ff1e05dc6abb6a997a5b8f9bebd",
+  "owner_uuid": "0e6e17a757b72547815706e269437bcf",
+  "creator_uuid": "0e6e17a757b72547815706e269437bcf",
+  "created_at": "2026-12-07 12:32:41",
+  "updated_at": "2026-12-07 12:32:41",
+  "modifier_uuid": "0e6e17a757b72547815706e269437bcf",
   "content": "",
   "archive": false,
   "cbb_project": 0,
@@ -19,48 +19,48 @@
   "format": "folder",
   "profile": {
     "boards": {
-      "2d2de3578daa6a98": {
-        "uuid": "2d2de3578daa6a98",
+      "d74d271f5b7a4676": {
+        "uuid": "d74d271f5b7a4676",
         "title": "Board1",
         "zIndex": 1
       }
     },
     "schematics": {
-      "7bc82a231e49aacc": {
-        "uuid": "7bc82a231e49aacc",
+      "0fc5800e6b3a06eb": {
+        "uuid": "0fc5800e6b3a06eb",
         "name": "Schematic1",
-        "board": "2d2de3578daa6a98",
+        "board": "d74d271f5b7a4676",
         "source": "",
-        "version": "1796564042243",
-        "updateTime": 1796564042243
+        "version": "1796617961378",
+        "updateTime": 1796617961378
       }
     },
     "sheets": {
-      "0250541aa9ba67a7": {
-        "uuid": "0250541aa9ba67a7",
+      "3ac6b847c4ace7b3": {
+        "uuid": "3ac6b847c4ace7b3",
         "title": "P1",
-        "schematic_uuid": "7bc82a231e49aacc",
+        "schematic_uuid": "0fc5800e6b3a06eb",
         "zIndex": 1,
         "source": "",
-        "version": "1796564042246",
-        "updateTime": 1796564042246
+        "version": "1796617961383",
+        "updateTime": 1796617961383
       }
     },
     "pcbs": {
-      "537c09c5f5906ec7": {
-        "uuid": "537c09c5f5906ec7",
+      "95d379c4daf5e696": {
+        "uuid": "95d379c4daf5e696",
         "title": "PCB1",
-        "board": "2d2de3578daa6a98",
+        "board": "d74d271f5b7a4676",
         "parent_uuid": "",
         "source": "",
-        "version": "1796564042237",
-        "updateTime": 1796564042237
+        "version": "1796617961372",
+        "updateTime": 1796617961372
       }
     },
     "panels": {},
     "blockSymbols": {},
     "owner": {
-      "uuid": "054c6ff1e05dc6abb6a997a5b8f9bebd"
+      "uuid": "0e6e17a757b72547815706e269437bcf"
     },
     "simSchematics": {},
     "simulations": {}

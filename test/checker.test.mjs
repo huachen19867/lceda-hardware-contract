@@ -22,8 +22,8 @@ function makeSampleRawNetlist(overrides = {}) {
         pinInfoMap: {
           1: { name: '3V3', net: '3V3' },
           2: { name: 'GND', net: 'GND' },
-          3: { name: 'IO21_SDA', net: 'I2C_SDA' },
-          4: { name: 'IO22_SCL', net: u1Scl }
+          3: { name: 'IO8_SDA', net: 'I2C_SDA' },
+          4: { name: 'IO9_SCL', net: u1Scl }
         }
       },
       c2: {
@@ -66,11 +66,11 @@ test('基准网表全部契约通过并返回退出码 0', () => {
   assert.equal(report.summary.failed, 0);
 });
 
-test('支持按引脚名寻址（如 U1:IO21_SDA / U1:IO22）', () => {
+test('支持按引脚名寻址（如 U1:IO8_SDA / U1:IO9）', () => {
   const netlist = normalizeNetlist(makeSampleRawNetlist());
   const idx = indexNetlist(netlist);
-  const byFull = idx.lookupEndpoint('U1:IO21_SDA');
-  const byShort = idx.lookupEndpoint('U1:IO22');
+  const byFull = idx.lookupEndpoint('U1:IO8_SDA');
+  const byShort = idx.lookupEndpoint('U1:IO9');
   assert.equal(byFull.pinExists, true);
   assert.equal(byFull.pin, '3');
   assert.equal(byFull.net, 'I2C_SDA');
@@ -82,7 +82,7 @@ test('支持按引脚名寻址（如 U1:IO21_SDA / U1:IO22）', () => {
     schemaVersion: '1.0',
     name: '引脚名契约',
     rules: [
-      { id: 'conn-sda-byname', type: 'connected', expectedNet: 'I2C_SDA', endpoints: ['U1:IO21_SDA', 'U2:SDA', 'R1.2'] }
+      { id: 'conn-sda-byname', type: 'connected', expectedNet: 'I2C_SDA', endpoints: ['U1:IO8_SDA', 'U2:SDA', 'R1.2'] }
     ]
   };
   const report = evaluateContract(netlist, nameContract);
@@ -218,4 +218,23 @@ test('内置标准 MCP Server 协议握手与 tools/list 返回 4 个核心工�
     'lceda_firmware_sync',
     'lceda_pcb_sync'
   ]);
+});
+
+test('ESP32-S3 GPIO22 非法引脚回归：同时错在固件和原理图时仍坚决拒签并报 FAIL/1', () => {
+  const s3BadNetlist = normalizeNetlist({
+    components: {
+      c1: {
+        props: { Designator: 'U1', Name: 'ESP32-S3-MINI-1' },
+        pinInfoMap: {
+          3: { name: 'IO21_SDA', net: 'I2C_SDA' },
+          4: { name: 'IO22_SCL', net: 'I2C_SCL' }
+        }
+      }
+    }
+  });
+  const badFw = parseFirmwarePins(path.resolve('examples/esp32-i2c-demo/firmware/board_pins_s3_gpio22.h'));
+  const report = evaluateFirmwareSync(s3BadNetlist, badFw, { mcuRef: 'U1' });
+  assert.equal(report.ok, false);
+  assert.equal(report.exitCode, 1);
+  assert.ok(report.results.some((r) => r.type === 'firmware-device-model' && r.state === 'FAIL'));
 });

@@ -1,3 +1,5 @@
+import { parsePopulation } from './units.mjs';
+
 function sortRefKey(ref) {
   const match = /^([A-Za-z_]+)(\d+)(.*)$/.exec(String(ref || ''));
   if (!match) return [String(ref || ''), Number.MAX_SAFE_INTEGER, String(ref || '')];
@@ -19,9 +21,36 @@ function comparePins(a, b) {
   return String(a).localeCompare(String(b));
 }
 
+function mergePinEntry(entry, pinNum, netName, pinName, sourceUid) {
+  const key = String(pinNum).trim();
+  const net = netName ? String(netName).trim() : '';
+  if (!key) return;
+
+  if (Object.prototype.hasOwnProperty.call(entry.pins, key)) {
+    const prevNet = entry.pins[key] || '';
+    if (prevNet && net && prevNet !== net) {
+      entry.pinConflicts.push({
+        ref: entry.ref,
+        pin: key,
+        nets: [...new Set([prevNet, net])],
+        sources: [sourceUid]
+      });
+    } else if (!prevNet && net) {
+      entry.pins[key] = net;
+    }
+  } else {
+    entry.pins[key] = net;
+  }
+
+  if (pinName && !entry.pinNames[key]) {
+    entry.pinNames[key] = String(pinName).trim();
+  }
+}
+
 /**
  * Normalize either a raw JLCEDA netlist JSON (from sch/pcb_ManufactureData.getNetlistFile)
- * or an already-normalized netlist JSON into a uniform indexed structure with pin names.
+ * or an already-normalized netlist JSON into a uniform indexed structure with pin names,
+ * component values/population, and multi-unit conflict preservation.
  */
 export function normalizeNetlist(raw) {
   if (!raw || typeof raw !== 'object') {
@@ -31,34 +60,77 @@ export function normalizeNetlist(raw) {
   const byRef = new Map();
 
   if (Array.isArray(raw.parts)) {
-    for (const part of raw.parts) {
+    for (let i = 0; i < raw.parts.length; i += 1) {
+      const part = raw.parts[i];
       const ref = String(part?.ref || '').trim();
       if (!ref) continue;
       let entry = byRef.get(ref);
       if (!entry) {
+        const props = part.props || {};
         entry = {
           ref,
-          name: part.name || null,
-          device: part.device || null,
-          footprint: part.footprint || null,
+          name: part.name || props.Name || null,
+          value: part.value || props.Value || part.name || null,
+          device: part.device || props.DeviceName || null,
+          footprint: part.footprint || props.FootprintName || null,
+          population: part.population || parsePopulation({ ...props, Name: part.name, Value: part.value }),
+          channels: Array.isArray(part.channels) ? part.channels : undefined,
+          props: { ...props },
           pins: {},
-          pinNames: {}
+          pinNames: {},
+          pinConflicts: []
         };
         byRef.set(ref, entry);
       }
-      for (const [pinNum, netName] of Object.entries(part.pins || {})) {
-        entry.pins[String(pinNum)] = netName ? String(netName) : '';
+      if (Array.isArray(part.pinConflicts)) {
+        for (const c of part.pinConflicts) {
+          if (c && c.pin) {
+            const cKey = `${entry.ref}|${c.pin}|${[...(c.nets || [])].sort().join(',')}`;
+            const exists = entry.pinConflicts.some(
+              (x) => `${x.ref}|${x.pin}|${[...(x.nets || [])].sort().join(',')}` === cKey
+            );
+            if (!exists) {
+              entry.pinConflicts.push({
+                ref: c.ref || entry.ref,
+                pin: String(c.pin),
+                nets: [...new Set(c.nets || [])],
+                sources: [...new Set(c.sources || [`part#${i}`])]
+              });
+            }
+          }
+        }
       }
-      for (const [pinNum, pinName] of Object.entries(part.pinNames || {})) {
-        if (pinName) entry.pinNames[String(pinNum)] = String(pinName);
+      for (const [pinNum, netName] of Object.entries(part.pins || {})) {
+        const pinName = part.pinNames ? part.pinNames[pinNum] : null;
+        mergePinEntry(entry, pinNum, netName, pinName, `part#${i}`);
+      }
+    }
+    if (Array.isArray(raw.pinConflicts)) {
+      for (const c of raw.pinConflicts) {
+        if (!c || !c.ref || !c.pin) continue;
+        const entry = byRef.get(String(c.ref).trim());
+        if (entry) {
+          const cKey = `${entry.ref}|${c.pin}|${[...(c.nets || [])].sort().join(',')}`;
+          const exists = entry.pinConflicts.some(
+            (x) => `${x.ref}|${x.pin}|${[...(x.nets || [])].sort().join(',')}` === cKey
+          );
+          if (!exists) {
+            entry.pinConflicts.push({
+              ref: entry.ref,
+              pin: String(c.pin),
+              nets: [...new Set(c.nets || [])],
+              sources: [...new Set(c.sources || ['raw.pinConflicts'])]
+            });
+          }
+        }
       }
     }
   } else if (raw.components && typeof raw.components === 'object') {
-    const components = Array.isArray(raw.components)
-      ? raw.components
-      : Object.values(raw.components);
+    const entries = Array.isArray(raw.components)
+      ? raw.components.map((c, idx) => [`idx#${idx}`, c])
+      : Object.entries(raw.components);
 
-    for (const comp of components) {
+    for (const [uid, comp] of entries) {
       if (!comp || typeof comp !== 'object') continue;
       const props = comp.props || {};
       const ref = String(props.Designator || comp.designator || comp.ref || '').trim();
@@ -69,16 +141,25 @@ export function normalizeNetlist(raw) {
         entry = {
           ref,
           name: props.Name || comp.name || null,
+          value: props.Value || props.Name || comp.value || comp.name || null,
           device: props.DeviceName || comp.device || null,
           footprint: props.FootprintName || comp.footprint || null,
+          population: parsePopulation(props),
+          props: { ...props },
           pins: {},
-          pinNames: {}
+          pinNames: {},
+          pinConflicts: []
         };
         byRef.set(ref, entry);
       } else {
         if (!entry.name && (props.Name || comp.name)) entry.name = props.Name || comp.name;
+        if (!entry.value && (props.Value || props.Name || comp.value)) entry.value = props.Value || props.Name || comp.value;
         if (!entry.device && (props.DeviceName || comp.device)) entry.device = props.DeviceName || comp.device;
         if (!entry.footprint && (props.FootprintName || comp.footprint)) entry.footprint = props.FootprintName || comp.footprint;
+        if (entry.population === 'POPULATED') {
+          const p2 = parsePopulation(props);
+          if (p2 !== 'POPULATED') entry.population = p2;
+        }
       }
 
       const pinMap = comp.pinInfoMap || comp.pins || {};
@@ -87,17 +168,13 @@ export function normalizeNetlist(raw) {
           if (!pin) continue;
           const num = String(pin.number ?? pin.pin ?? pin.name ?? '').trim();
           if (!num) continue;
-          entry.pins[num] = pin.net ? String(pin.net) : '';
-          if (pin.name) entry.pinNames[num] = String(pin.name);
+          mergePinEntry(entry, num, pin.net || '', pin.name || null, uid);
         }
       } else if (pinMap && typeof pinMap === 'object') {
         for (const [pinNum, pinVal] of Object.entries(pinMap)) {
-          const key = String(pinNum);
           const netName = typeof pinVal === 'string' ? pinVal : (pinVal && pinVal.net ? String(pinVal.net) : '');
-          entry.pins[key] = netName;
-          if (pinVal && typeof pinVal === 'object' && pinVal.name) {
-            entry.pinNames[key] = String(pinVal.name);
-          }
+          const pinName = pinVal && typeof pinVal === 'object' ? (pinVal.name || null) : null;
+          mergePinEntry(entry, pinNum, netName, pinName, uid);
         }
       }
     }
@@ -107,6 +184,7 @@ export function normalizeNetlist(raw) {
 
   const parts = [];
   const netsMap = new Map();
+  const pinConflicts = [];
 
   for (const ref of [...byRef.keys()].sort(compareRefs)) {
     const entry = byRef.get(ref);
@@ -123,13 +201,21 @@ export function normalizeNetlist(raw) {
         netsMap.get(netName).push(`${ref}.${pinNum}`);
       }
     }
+    if (entry.pinConflicts.length > 0) {
+      pinConflicts.push(...entry.pinConflicts);
+    }
     parts.push({
       ref: entry.ref,
       name: entry.name,
+      value: entry.value,
       device: entry.device,
       footprint: entry.footprint,
+      population: entry.population,
+      channels: entry.channels,
+      props: entry.props,
       pins: sortedPins,
-      pinNames: sortedPinNames
+      pinNames: sortedPinNames,
+      pinConflicts: entry.pinConflicts
     });
   }
 
@@ -143,10 +229,12 @@ export function normalizeNetlist(raw) {
     projectId: raw.projectId || null,
     parts,
     nets,
+    pinConflicts,
     stats: {
       parts: parts.length,
       pins: parts.reduce((sum, p) => sum + Object.keys(p.pins).length, 0),
-      nets: Object.keys(nets).length
+      nets: Object.keys(nets).length,
+      conflicts: pinConflicts.length
     }
   };
 }
@@ -200,17 +288,18 @@ function matchPinName(actualName, queryName) {
   const q = String(queryName || '').trim().toUpperCase();
   if (!a || !q) return false;
   if (a === q) return true;
-  // Token match: e.g. "IO21" matches "IO21_SDA" or "GPIO21/SDA", "PB6" matches "PB6/I2C1_SCL"
+  const slashSegs = a.split(/[\/,\s]+/).filter(Boolean);
+  if (slashSegs.includes(q)) return true;
   const tokens = a.split(/[^A-Z0-9]+/).filter(Boolean);
   if (tokens.includes(q)) return true;
-  // Normalize GPIO21 <-> IO21
-  const altQ = q.startsWith('GPIO') ? q.slice(2) : (q.startsWith('IO') ? `GPIO${q.slice(2)}` : null);
-  if (altQ && (a === altQ || tokens.includes(altQ))) return true;
+  const altQ = q.startsWith('GPIO') ? `IO${q.slice(4)}` : (q.startsWith('IO') ? `GPIO${q.slice(2)}` : null);
+  if (altQ && (a === altQ || slashSegs.includes(altQ) || tokens.includes(altQ))) return true;
   return false;
 }
 
 /**
  * Build fast lookup map from normalized netlist (supports both U1.3 and U1:IO21_SDA).
+ * Rejects silent first-match selection on ambiguous pin names: marks `ambiguous: true`.
  */
 export function indexNetlist(normalized) {
   const partByRef = new Map();
@@ -231,14 +320,17 @@ export function indexNetlist(normalized) {
           pinName: ep.pinName || null,
           partExists: false,
           pinExists: false,
+          ambiguous: false,
+          candidates: [],
           partName: null,
           net: null
         };
       }
+
       if (ep.byName) {
         const pinNames = part.pinNames || {};
-        const matchedEntry = Object.entries(pinNames).find(([, name]) => matchPinName(name, ep.pinName));
-        if (!matchedEntry) {
+        const matches = Object.entries(pinNames).filter(([, name]) => matchPinName(name, ep.pinName));
+        if (matches.length === 0) {
           return {
             endpoint: ep.raw,
             ref: ep.ref,
@@ -246,11 +338,46 @@ export function indexNetlist(normalized) {
             pinName: ep.pinName,
             partExists: true,
             pinExists: false,
+            ambiguous: false,
+            candidates: [],
             partName: part.name || part.device || null,
             net: null
           };
         }
-        const [resolvedPinNum, resolvedPinName] = matchedEntry;
+        if (matches.length > 1) {
+          // Exact equality takes precedence ONLY if unique among matches
+          const qUpper = ep.pinName.toUpperCase();
+          const exactMatches = matches.filter(([, name]) => String(name).trim().toUpperCase() === qUpper);
+          if (exactMatches.length === 1) {
+            const [resolvedPinNum, resolvedPinName] = exactMatches[0];
+            return {
+              endpoint: `${ep.ref}.${resolvedPinNum}(${resolvedPinName})`,
+              ref: ep.ref,
+              pin: resolvedPinNum,
+              pinName: resolvedPinName,
+              partExists: true,
+              pinExists: true,
+              ambiguous: false,
+              candidates: [],
+              partName: part.name || part.device || null,
+              net: part.pins[resolvedPinNum] || null
+            };
+          }
+          return {
+            endpoint: ep.raw,
+            ref: ep.ref,
+            pin: ep.pinName,
+            pinName: ep.pinName,
+            partExists: true,
+            pinExists: false,
+            ambiguous: true,
+            candidates: matches.map(([num, name]) => `${ep.ref}.${num}(${name})`),
+            partName: part.name || part.device || null,
+            net: null
+          };
+        }
+
+        const [resolvedPinNum, resolvedPinName] = matches[0];
         const net = part.pins[resolvedPinNum] || null;
         return {
           endpoint: `${ep.ref}.${resolvedPinNum}(${resolvedPinName})`,
@@ -259,6 +386,8 @@ export function indexNetlist(normalized) {
           pinName: resolvedPinName,
           partExists: true,
           pinExists: true,
+          ambiguous: false,
+          candidates: [],
           partName: part.name || part.device || null,
           net
         };
@@ -274,6 +403,8 @@ export function indexNetlist(normalized) {
         pinName,
         partExists: true,
         pinExists: hasPin,
+        ambiguous: false,
+        candidates: [],
         partName: part.name || part.device || null,
         net
       };

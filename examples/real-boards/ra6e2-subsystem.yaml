@@ -1,0 +1,62 @@
+schemaVersion: "1.1"
+name: "RA6E2 开发板核心子系统契约（多板选板 + 供电/复位/SWD/USB + 异面去耦约束）"
+description: "覆盖子系统：地奇星 RA6E2 核心 MCU(U1)/复位上拉(R7)/去耦(C3,C4,C7,C12,C13,C14)（核心 8 器件 / 整板 35 器件，22.9% 器件覆盖，聚焦 MCU 电源与调试接口）"
+board: "地奇星RA6E2"
+pcb: "PCB1"
+rules:
+  - id: ra6e2-req-core
+    type: required
+    description: "RA6E2 主控 U1、3V3 去耦电容 C3/C4/C7/C12/C13/C14 及复位上拉 R7 必须存在且接入"
+    refs: ["U1", "C3", "C4", "C7", "C12", "C13", "C14", "R7"]
+    endpoints: ["U1.9", "U1:RES", "U1:SWCLK", "U1:SWDIO", "U1:USB_DM", "U1:USB_DP"]
+    mustBeConnected: true
+
+  - id: ra6e2-conn-3v3
+    type: connected
+    description: "U1 全部 5 个 3V3 电源/模拟参考引脚及去耦电容 C3/C4/C7/C12/C13/C14、复位上拉 R7 必须同网"
+    expectedNet: "3V3"
+    endpoints: ["U1.9", "U1.16", "U1.30", "U1.42", "U1.45", "C3.2", "C4.2", "C7.2", "C12.2", "C13.2", "C14.2", "R7.2"]
+
+  - id: ra6e2-conn-nrst
+    type: connected
+    description: "主控复位脚 RES 必须连通上拉电阻 R7.1 (NRST)"
+    expectedNet: "NRST"
+    endpoints: ["U1:RES", "R7.1"]
+
+  - id: ra6e2-iso-swd
+    type: must_not_reach
+    description: "SWCLK 与 SWDIO 严禁同网或经低阻跳线桥接"
+    groupA: ["U1:SWCLK"]
+    groupB: ["U1:SWDIO"]
+    maxBridgeOhms: 1.0
+    rails: ["3V3", "+5V", "GND"]
+
+  - id: ra6e2-iso-usb
+    type: must_not_reach
+    description: "USB 差分线 D- 与 D+ 严禁同网或经低阻器件桥接"
+    groupA: ["U1:USB_DM"]
+    groupB: ["U1:USB_DP"]
+    maxBridgeOhms: 1.0
+    rails: ["3V3", "+5V", "GND"]
+
+  - id: ra6e2-domain-nrst
+    type: voltage_domain
+    description: "NRST 经 R7 上拉至 3V3，不得超过 RA6E2 IO 供电上限 3.6V"
+    rails:
+      "3V3": [3.135, 3.465]
+      "+5V": [4.75, 5.25]
+      "GND": [0, 0]
+    endpoints: ["U1:RES", "U1.9"]
+    deviceMap:
+      U1: "RA6E2"
+
+  - id: ra6e2-phys-decoupling
+    type: decoupling_distance
+    description: "验证 U1 的 5 个 3V3 焊盘（顶层）到背面 100nF 去耦电容（底层 C7/C12/C13/C14）真实中心距 <= 2.5 mm"
+    powerNet: "3V3"
+    gndNet: "GND"
+    icPins: ["U1.9", "U1.16", "U1.30", "U1.42", "U1.45"]
+    capRangeFarads: [4.7e-8, 2.2e-6]
+    maxDistanceMm: 2.5
+    sameFaceOnly: false
+    metric: "pad_center_distance"

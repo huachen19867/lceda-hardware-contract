@@ -1,0 +1,53 @@
+schemaVersion: "1.1"
+name: "H610 主板 BIOS SPI Flash 子系统契约（1060器件真实工业主板）"
+description: "覆盖子系统：H610 主板 BIOS SPI Flash (U18 W25Q128JVSIQ)、上拉电阻(R138/R163/YR45)与去耦电容(C100)（核心 5 器件 / 整板 1060 器件，子系统聚焦 SPI 启动存储接口）"
+rules:
+  - id: h610-req-spi-flash
+    type: required
+    description: "SPI Flash U18、去耦电容 C100、上拉电阻 R138/R163/YR45 及下拉电阻 YR137 必须存在且已连接"
+    refs: ["U18", "C100", "R138", "R163", "YR45", "YR137"]
+    endpoints: ["U18:CS#", "U18:DO", "U18:WP#", "U18:DI", "U18:CLK", "U18:HOLD#", "U18:VCC"]
+    mustBeConnected: true
+
+  - id: h610-conn-flash-pwr
+    type: connected
+    description: "U18.8 (VCC) 与去耦电容 C100 及上拉电阻网络必须同在 +3V3_DUAL 电源轨"
+    expectedNet: "+3V3_DUAL"
+    endpoints: ["U18:VCC", "R138.1", "R163.1", "YR45.2"]
+
+  - id: h610-iso-spi-data
+    type: must_not_reach
+    description: "SPI MOSI 与 MISO 严禁同网或经低阻跳线意外桥接"
+    groupA: ["U18:DI"]
+    groupB: ["U18:DO"]
+    maxBridgeOhms: 1.0
+    rails: ["+3V3_DUAL", "GND"]
+
+  - id: h610-iso-spi-ctrl
+    type: must_not_reach
+    description: "SPI CLK 与片选 CS# 严禁同网或经低阻跳线桥接"
+    groupA: ["U18:CLK"]
+    groupB: ["U18:CS#"]
+    maxBridgeOhms: 1.0
+    rails: ["+3V3_DUAL", "GND"]
+
+  - id: h610-domain-w25q128
+    type: voltage_domain
+    description: "W25Q128JVSIQ 的 VCC、WP#(IO2)、HOLD#(IO3)、DI(MOSI) 上拉域必须 <= 3.6V"
+    rails:
+      "+3V3_DUAL": [3.135, 3.465]
+      "GND": [0, 0]
+    endpoints: ["U18:VCC", "U18:WP#", "U18:HOLD#", "U18:DI"]
+    deviceMap:
+      U18: "W25Q128JVSIQ"
+
+  - id: h610-phys-decoupling-u18
+    type: decoupling_distance
+    description: "U18.8 (+3V3_DUAL) 顶层焊盘 3.0 mm 内必须有同面 100nF 去耦电容（实测 C100 约 2.12 mm）"
+    powerNet: "+3V3_DUAL"
+    gndNet: "GND"
+    icPins: ["U18.8"]
+    capRangeFarads: [4.7e-8, 2.2e-6]
+    maxDistanceMm: 3.0
+    sameFaceOnly: true
+    metric: "pad_center_distance"

@@ -1,0 +1,63 @@
+schemaVersion: "1.1"
+name: "ESP32-S3 + BME280 高级硬件契约（含 0Ω 桥接防短接与 PCB 去耦物理约束）"
+description: "YAML 格式契约：验证连通性、0Ω 跨网桥接拦截、电源域耐压与去耦电容真实 PCB 中心距 <= 5.0 mm"
+board: "Board1"
+pcb: "PCB1"
+rules:
+  - id: req-core-endpoints
+    type: required
+    description: "主控、外设、去耦电容及上拉电阻的关键位号与总线引脚必须存在且已连接"
+    refs: ["U1", "U2", "C1", "R1", "R2"]
+    endpoints: ["U1:IO8_SDA", "U1:IO9_SCL", "U2:SDA", "U2:SCL"]
+    mustBeConnected: true
+
+  - id: conn-power-3v3
+    type: connected
+    expectedNet: "3V3"
+    endpoints: ["U1.1", "U2.1", "C1.1", "R1.1", "R2.1"]
+
+  - id: conn-power-gnd
+    type: connected
+    expectedNet: "GND"
+    endpoints: ["U1.2", "U2.2", "C1.2"]
+
+  - id: conn-i2c-sda
+    type: connected
+    expectedNet: "I2C_SDA"
+    endpoints: ["U1:IO8_SDA", "U2:SDA", "R1.2"]
+
+  - id: conn-i2c-scl
+    type: connected
+    expectedNet: "I2C_SCL"
+    endpoints: ["U1:IO9_SCL", "U2:SCL", "R2.2"]
+
+  - id: topo-i2c-no-bridge
+    type: must_not_reach
+    description: "I2C SDA 与 SCL 不仅不能同网，还严禁经已装配 0Ω 跳线电阻意外短接"
+    groupA: ["U1:IO8_SDA", "U2:SDA"]
+    groupB: ["U1:IO9_SCL", "U2:SCL"]
+    maxBridgeOhms: 1.0
+    rails: ["3V3", "GND"]
+
+  - id: domain-i2c-3v3
+    type: voltage_domain
+    description: "I2C 总线上拉与主控/传感器耐压必须在 ESP32-S3 与 BME280 规格范围内"
+    rails:
+      "3V3": [3.135, 3.465]
+      "5V": [4.75, 5.25]
+      "GND": [0, 0]
+    endpoints: ["U1:IO8_SDA", "U1:IO9_SCL", "U2:SDA", "U2:SCL"]
+    deviceMap:
+      U1: "ESP32-S3-MINI-1"
+      U2: "BME280"
+
+  - id: phys-decoupling-c1
+    type: decoupling_distance
+    description: "主控 U1 与传感器 U2 的 3V3 电源焊盘附近 5.0 mm 内必须有同面合格去耦电容"
+    powerNet: "3V3"
+    gndNet: "GND"
+    icPins: ["U1.1"]
+    capRangeFarads: [4.7e-8, 1.0e-5]
+    maxDistanceMm: 5.0
+    sameFaceOnly: true
+    metric: "pad_center_distance"

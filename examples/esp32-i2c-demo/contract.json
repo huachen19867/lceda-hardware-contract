@@ -1,7 +1,7 @@
 {
-  "schemaVersion": "1.0",
-  "name": "ESP32 + BME280 I2C 原理图核心连接契约",
-  "description": "验证主控 U1 (ESP32-S3)、I2C 传感器 U2 (BME280)、去耦电容 C1 及上拉电阻 R1/R2 的电源、总线连通性与网络隔离。",
+  "schemaVersion": "1.1",
+  "name": "ESP32-S3 + BME280 I2C 原理图核心连接契约",
+  "description": "验证主控 U1 (ESP32-S3 IO8/IO9)、传感器 U2 (BME280)、去耦电容 C1 及上拉电阻 R1/R2 的连通性与隔离。",
   "sheet": null,
   "rules": [
     {
@@ -9,7 +9,7 @@
       "type": "required",
       "description": "主控、外设、去耦电容及上拉电阻的关键位号与总线引脚必须存在且已连接",
       "refs": ["U1", "U2", "C1", "R1", "R2"],
-      "endpoints": ["U1.3", "U1.4", "U2.3", "U2.4"],
+      "endpoints": ["U1:IO8_SDA", "U1:IO9_SCL", "U2.3", "U2.4"],
       "mustBeConnected": true
     },
     {
@@ -29,14 +29,14 @@
     {
       "id": "conn-i2c-sda",
       "type": "connected",
-      "description": "I2C SDA 信号必须连通 U1.3 (IO21_SDA)、U2.3 (SDA) 与上拉电阻 R1.2",
+      "description": "I2C SDA 信号必须连通 U1.3 (IO8_SDA)、U2.3 (SDA) 与上拉电阻 R1.2",
       "expectedNet": "I2C_SDA",
       "endpoints": ["U1.3", "U2.3", "R1.2"]
     },
     {
       "id": "conn-i2c-scl",
       "type": "connected",
-      "description": "I2C SCL 信号必须连通 U1.4 (IO22_SCL)、U2.4 (SCL) 与上拉电阻 R2.2",
+      "description": "I2C SCL 信号必须连通 U1.4 (IO9_SCL)、U2.4 (SCL) 与上拉电阻 R2.2",
       "expectedNet": "I2C_SCL",
       "endpoints": ["U1.4", "U2.4", "R2.2"]
     },

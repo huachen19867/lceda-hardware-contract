@@ -8,7 +8,7 @@ import {
   exportProjectNetlist,
   highlightRefsInEditor
 } from '../src/cli-bridge.mjs';
-import { normalizeNetlist, parseEndpoint } from '../src/netlist.mjs';
+import { normalizeNetlist } from '../src/netlist.mjs';
 import {
   ContractValidationError,
   buildContractTemplateFromNetlist,
@@ -17,17 +17,21 @@ import {
 import { evaluateContract } from '../src/checker.mjs';
 import { evaluateFirmwareSync, parseFirmwarePins } from '../src/firmware.mjs';
 import { evaluateSchPcbSync } from '../src/pcb-sync.mjs';
+import {
+  buildOfflineProvenanceManifest,
+  loadProjectSnapshot,
+  verifyOfflinePairManifest,
+  verifyPostExportSnapshotUnchanged
+} from '../src/snapshot.mjs';
+import { extractPcbPadsFromSnapshot } from '../src/pcb-physics.mjs';
 import { startMcpServer } from '../src/mcp-server.mjs';
+import { EXIT_ERROR, EXIT_PASS, GateExecutionError, collectFailedTargets } from '../src/gate.mjs';
 import {
   formatCheckReportHtml,
   formatCheckReportMarkdown,
   formatCheckReportText,
   formatErrorReportText
 } from '../src/reporter.mjs';
-
-const EXIT_PASS = 0;
-const EXIT_VIOLATION = 1;
-const EXIT_ERROR = 2;
 
 function parseArgs(argv) {
   const positional = [];
@@ -61,17 +65,19 @@ function printHelp() {
 
 用法:
   lceda-contract doctor [--cli <path>] [--boot] [--json]
-  lceda-contract dump-netlist --project <path> [--out <file>] [--sheet <name>] [--raw] [--cli <path>] [--json]
-  lceda-contract init (--project <path> | --from-netlist <file>) [--out <file>] [--name <title>] [--cli <path>] [--json]
-  lceda-contract check (--project <path> | --from-netlist <file>) --contract <file> [--sheet <name>] [--cli <path>] [--keep-session] [--highlight] [--json | --format text|markdown|html] [--out-report <file>]
-  lceda-contract firmware-sync (--project <path> | --from-netlist <file>) --firmware <pins.h|project.ioc> [--mcu <ref>] [--cli <path>] [--highlight] [--json | --format text|markdown|html] [--out-report <file>]
-  lceda-contract pcb-sync (--project <path> | --from-sch-netlist <file> --from-pcb-netlist <file>) [--cli <path>] [--highlight] [--json | --format text|markdown|html] [--out-report <file>]
+  lceda-contract snapshot --project <path> [--board <name|uuid>] [--pcb <name|uuid>] [--json]
+  lceda-contract dump-netlist --project <path> [--out <file>] [--board <name>] [--pcb <name>] [--sheet <name>] [--raw] [--cli <path>] [--json]
+  lceda-contract init (--project <path> | --from-netlist <file>) [--out <file>] [--name <title>] [--board <name>] [--pcb <name>] [--sheet <name>] [--cli <path>] [--json]
+  lceda-contract check (--project <path> | --from-netlist <file>) --contract <file> [--sheet <name>] [--board <name>] [--pcb <name>] [--cli <path>] [--keep-session] [--highlight] [--json | --format text|markdown|html] [--out-report <file>]
+  lceda-contract firmware-sync (--project <path> | --from-netlist <file>) --firmware <pins.h|project.ioc> [--mcu <ref>] [--mcu-model <model>] [--signal-map <json|SIG=NET>] [--board <name>] [--pcb <name>] [--sheet <name>] [--cli <path>] [--highlight] [--json | --format text|markdown|html] [--out-report <file>]
+  lceda-contract pcb-sync (--project <path> | --from-sch-netlist <file> --from-pcb-netlist <file>) [--board <name>] [--pcb <name>] [--cli <path>] [--highlight] [--json | --format text|markdown|html] [--out-report <file>]
   lceda-contract mcp
 
 退出码约定:
-  0  全部断言通过 / 命令执行成功
-  1  网表导出成功，但存在契约违例 / 软硬不一致 / 图板不一致
-  2  参数错误、契约格式错误、CLI 不可用或网表导出/解析异常
+  0  全部断言通过（PASS）
+  1  存在明确契约违例 / 软硬错配 / 物理超标 / 图板不一致（VIOLATION）
+  2  参数错误、契约格式错误、快照损坏冲突、空绑定或 CLI/导出异常（ERROR）
+  3  存在无法裁决的未知条件（如引脚歧义、缺器件模型、缺前提）（UNKNOWN，绝不返 0）
 `.trim();
   process.stdout.write(`${text}\n`);
 }
@@ -82,19 +88,30 @@ function readJsonFile(filePath, missingCode = 'NETLIST_FILE_NOT_FOUND', parseCod
     throw new CliBridgeError(missingCode, `文件不存在: ${abs}`);
   }
   try {
-    return { abs, data: JSON.parse(fs.readFileSync(abs, 'utf8')) };
+    return { abs, data: JSON.parse(fs.readFileSync(abs, 'utf8').replace(/^\uFEFF/, '')) };
   } catch (err) {
     throw new CliBridgeError(parseCode, `JSON 解析失败 (${abs}): ${err.message}`);
   }
 }
 
-function loadNetlistSource(flags, defaultSheet = null) {
+function loadNetlistSource(flags, defaultSheet = null, snapshotOpts = {}) {
+  const effectiveSheet = flags.sheet || defaultSheet || null;
   if (flags['from-netlist']) {
     const { abs, data } = readJsonFile(flags['from-netlist']);
+    let snapshot = null;
+    let pcbGeom = null;
+    let provenanceCheck = null;
+    if (flags['snapshot-dir']) {
+      snapshot = loadProjectSnapshot(flags['snapshot-dir'], { ...snapshotOpts, sheet: effectiveSheet });
+      pcbGeom = extractPcbPadsFromSnapshot(snapshot);
+      provenanceCheck = verifyOfflinePairManifest(abs, snapshot, flags.manifest || null);
+    }
     return {
       source: `netlist-file:${abs}`,
       project: abs,
-      isRealProject: false,
+      snapshot,
+      pcbGeom,
+      provenanceCheck,
       normalized: normalizeNetlist(data),
       raw: data
     };
@@ -104,15 +121,24 @@ function loadNetlistSource(flags, defaultSheet = null) {
     throw new CliBridgeError('MISSING_PROJECT', '请通过 --project <工程目录或.eprj3文件> 或 --from-netlist <网表JSON> 指定输入');
   }
 
+  const snapshot = loadProjectSnapshot(flags.project, { ...snapshotOpts, sheet: effectiveSheet });
+  const pcbGeom = extractPcbPadsFromSnapshot(snapshot);
+  const sheetUuids = (snapshot.sheets || []).map((s) => s.uuid);
+  const requireExplicitSheets = sheetUuids.length > 0 || Boolean(snapshot.schematic || flags.board || effectiveSheet);
   const exported = exportProjectNetlist(flags.project, {
     cli: flags.cli,
-    sheet: flags.sheet || defaultSheet || null,
+    sheet: effectiveSheet,
+    sheetUuids: sheetUuids.length > 0 ? sheetUuids : null,
+    requireExplicitSheets,
     keepSession: Boolean(flags['keep-session'])
   });
+  verifyPostExportSnapshotUnchanged(flags.project, snapshot);
   return {
     source: `lceda-pro:${exported.bin}`,
     project: exported.projectEntry,
-    isRealProject: true,
+    snapshot,
+    pcbGeom,
+    provenanceCheck: { verified: true, state: 'PASS' },
     pages: exported.pages,
     focusedPage: exported.focusedPage,
     normalized: normalizeNetlist(exported.rawNetlist),
@@ -120,47 +146,34 @@ function loadNetlistSource(flags, defaultSheet = null) {
   };
 }
 
-function collectFailedRefs(results, fallbackRef = null) {
-  const refs = new Set();
-  for (const item of results || []) {
-    if (item.passed) continue;
-    if (item.ref) refs.add(item.ref);
-    if (item.actual?.ref) refs.add(item.actual.ref);
-    if (Array.isArray(item.actual?.endpoints)) {
-      for (const ep of item.actual.endpoints) {
-        if (ep?.ref) refs.add(ep.ref);
-      }
-    }
-    for (const arrKey of ['groupA', 'groupB']) {
-      if (Array.isArray(item.actual?.[arrKey])) {
-        for (const ep of item.actual[arrKey]) {
-          if (ep?.ref) refs.add(ep.ref);
-        }
-      }
-    }
-    if (Array.isArray(item.expected?.endpoints)) {
-      for (const rawEp of item.expected.endpoints) {
-        try {
-          refs.add(parseEndpoint(rawEp).ref);
-        } catch {
-          // Ignore unparseable entries.
-        }
-      }
-    }
-    if (Array.isArray(item.expected?.refs)) {
-      for (const r of item.expected.refs) refs.add(r);
+function parseSignalMapFlag(raw) {
+  if (!raw || raw === true) return null;
+  const s = String(raw).trim();
+  if (!s) return null;
+  if (s.startsWith('{')) {
+    return JSON.parse(s);
+  }
+  const maybeFile = path.resolve(s);
+  if (fs.existsSync(maybeFile)) {
+    return JSON.parse(fs.readFileSync(maybeFile, 'utf8').replace(/^\uFEFF/, ''));
+  }
+  const map = {};
+  for (const pair of s.split(',')) {
+    const eq = pair.indexOf('=');
+    if (eq > 0) {
+      map[pair.slice(0, eq).trim()] = pair.slice(eq + 1).trim();
     }
   }
-  if (refs.size === 0 && fallbackRef) refs.add(fallbackRef);
-  return [...refs];
+  return Object.keys(map).length > 0 ? map : null;
 }
 
 function emitCheckPayload(payload, flags) {
-  if (flags.highlight && !payload.ok && flags.project) {
-    const refs = collectFailedRefs(payload.results, payload.mcuRef || null);
-    if (refs.length > 0) {
-      payload.editorHighlight = highlightRefsInEditor(flags.project, refs, { cli: flags.cli });
-    }
+  const targets = payload.highlightTargets || collectFailedTargets(payload.results, payload.mcuRef || null);
+  if (!payload.ok && (targets.schRefs.length > 0 || targets.pcbPads.length > 0)) {
+    payload.highlightTargets = targets;
+  }
+  if (flags.highlight && !payload.ok && flags.project && targets.schRefs.length > 0) {
+    payload.editorHighlight = highlightRefsInEditor(flags.project, targets.schRefs, { cli: flags.cli });
   }
 
   const format = flags.json ? 'json' : String(flags.format || 'text').toLowerCase();
@@ -211,20 +224,60 @@ function main() {
       process.exit(EXIT_PASS);
     }
 
+    if (command === 'snapshot') {
+      if (!flags.project) {
+        throw new CliBridgeError('MISSING_PROJECT', '请通过 --project <工程目录或.eprj3文件> 指定输入');
+      }
+      const snapshot = loadProjectSnapshot(flags.project, {
+        board: flags.board || null,
+        pcb: flags.pcb || null,
+        sheet: flags.sheet || null
+      });
+      const pcbGeom = extractPcbPadsFromSnapshot(snapshot);
+      const out = {
+        ok: true,
+        exitCode: EXIT_PASS,
+        projectName: snapshot.projectName,
+        projectEntry: snapshot.projectEntry,
+        board: snapshot.board,
+        schematic: snapshot.schematic,
+        sheets: snapshot.sheets,
+        pcb: snapshot.pcb,
+        bindingProvenance: snapshot.bindingProvenance,
+        padCount: pcbGeom.pads.length,
+        componentCount: pcbGeom.components.size,
+        missingFootprints: pcbGeom.missingFootprints,
+        inputHashes: snapshot.inputHashes,
+        pads: flags['with-pads'] ? pcbGeom.pads : undefined
+      };
+      process.stdout.write(`${JSON.stringify(out, null, 2)}\n`);
+      process.exit(EXIT_PASS);
+    }
+
     if (command === 'dump-netlist') {
-      const data = loadNetlistSource(flags);
+      const data = loadNetlistSource(flags, null, {
+        board: flags.board || null,
+        pcb: flags.pcb || null
+      });
       const output = flags.raw ? data.raw : data.normalized;
       if (flags.out) {
         const outPath = path.resolve(flags.out);
+        const text = `${JSON.stringify(output, null, 2)}\n`;
         fs.mkdirSync(path.dirname(outPath), { recursive: true });
-        fs.writeFileSync(outPath, `${JSON.stringify(output, null, 2)}\n`, 'utf8');
+        fs.writeFileSync(outPath, text, 'utf8');
+        let manifestPath = null;
+        if (!flags['from-netlist'] && data.snapshot) {
+          manifestPath = `${outPath}.manifest.json`;
+          const manifest = buildOfflineProvenanceManifest(text, data.snapshot);
+          fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+        }
         if (asJson) {
           process.stdout.write(
-            `${JSON.stringify({ ok: true, exitCode: EXIT_PASS, out: outPath, project: data.project, stats: data.normalized.stats }, null, 2)}\n`
+            `${JSON.stringify({ ok: true, exitCode: EXIT_PASS, out: outPath, manifest: manifestPath, project: data.project, stats: data.normalized.stats }, null, 2)}\n`
           );
         } else {
           process.stdout.write(
-            `已导出网表到 ${outPath}（器件 ${data.normalized.stats.parts} 个，引脚 ${data.normalized.stats.pins} 个，网络 ${data.normalized.stats.nets} 条）\n`
+            `已导出网表到 ${outPath}（器件 ${data.normalized.stats.parts} 个，引脚 ${data.normalized.stats.pins} 个，网络 ${data.normalized.stats.nets} 条）${manifestPath ? `，配对清单: ${manifestPath}` : ''}\n`
           );
         }
       } else {
@@ -234,10 +287,15 @@ function main() {
     }
 
     if (command === 'init') {
-      const data = loadNetlistSource(flags);
+      const data = loadNetlistSource(flags, null, {
+        board: flags.board || null,
+        pcb: flags.pcb || null
+      });
       const template = buildContractTemplateFromNetlist(data.normalized, {
         name: typeof flags.name === 'string' ? flags.name : undefined,
-        sheet: typeof flags.sheet === 'string' ? flags.sheet : null
+        sheet: typeof flags.sheet === 'string' ? flags.sheet : null,
+        board: data.snapshot?.board?.title || null,
+        pcb: data.snapshot?.pcb?.title || null
       });
       if (flags.out) {
         const outPath = path.resolve(flags.out);
@@ -258,17 +316,28 @@ function main() {
 
     if (command === 'check') {
       if (!flags.contract) {
-        throw new ContractValidationError('请通过 --contract <契约JSON路径> 指定硬件连接契约文件');
+        throw new ContractValidationError('请通过 --contract <契约JSON/YAML路径> 指定硬件连接契约文件');
       }
       const { path: contractPath, contract } = loadContract(flags.contract);
-      const data = loadNetlistSource(flags, contract.sheet || null);
-      const result = evaluateContract(data.normalized, contract);
+      const snapshotOpts = {
+        board: flags.board || contract.board || null,
+        pcb: flags.pcb || contract.pcb || null
+      };
+      const data = loadNetlistSource(flags, contract.sheet || null, snapshotOpts);
+      const result = evaluateContract(data.normalized, contract, {
+        pcbGeom: data.pcbGeom,
+        snapshot: data.snapshot,
+        provenanceCheck: data.provenanceCheck || null
+      });
 
       emitCheckPayload({
         ok: result.ok,
         status: result.status,
         exitCode: result.exitCode,
         project: data.project,
+        pcb: data.snapshot?.pcb || null,
+        bindingProvenance: data.snapshot?.bindingProvenance || null,
+        inputHashes: data.snapshot?.inputHashes || null,
         source: data.source,
         contract: {
           path: contractPath,
@@ -276,6 +345,7 @@ function main() {
         },
         summary: result.summary,
         netlistStats: result.netlistStats,
+        highlightTargets: result.highlightTargets,
         results: result.results
       }, flags);
       return;
@@ -286,12 +356,17 @@ function main() {
         throw new ContractValidationError('请通过 --firmware <pins.h|project.ioc> 指定固件引脚定义文件');
       }
       const fwInfo = parseFirmwarePins(flags.firmware);
-      if (fwInfo.bindings.length === 0) {
-        throw new ContractValidationError(`未在固件文件 ${fwInfo.file} 中识别到有效的 GPIO/总线引脚定义`);
-      }
-      const data = loadNetlistSource(flags);
+      const data = loadNetlistSource(flags, null, {
+        board: flags.board || null,
+        pcb: flags.pcb || null
+      });
       const mcuRef = typeof flags.mcu === 'string' ? flags.mcu : 'U1';
-      const result = evaluateFirmwareSync(data.normalized, fwInfo, { mcuRef });
+      const signalMap = parseSignalMapFlag(flags['signal-map']);
+      const result = evaluateFirmwareSync(data.normalized, fwInfo, {
+        mcuRef,
+        mcuModel: typeof flags['mcu-model'] === 'string' ? flags['mcu-model'] : null,
+        signalMap
+      });
 
       emitCheckPayload({
         ok: result.ok,
@@ -300,6 +375,7 @@ function main() {
         project: data.project,
         source: data.source,
         mcuRef: result.mcuRef,
+        deviceModel: result.deviceModel,
         firmware: result.firmware,
         summary: result.summary,
         netlistStats: result.netlistStats,
@@ -311,6 +387,8 @@ function main() {
     if (command === 'pcb-sync') {
       let projectPath = null;
       let sourceDesc = null;
+      let pcbInfo = null;
+      let inputHashes = null;
       let schNorm;
       let pcbNorm;
 
@@ -325,14 +403,28 @@ function main() {
         if (!flags.project) {
           throw new CliBridgeError('MISSING_PROJECT', '请通过 --project <工程路径> 或同时指定 --from-sch-netlist 与 --from-pcb-netlist');
         }
+        const snapshot = loadProjectSnapshot(flags.project, {
+          board: flags.board || null,
+          pcb: flags.pcb || null,
+          sheet: flags.sheet || null
+        });
+        inputHashes = snapshot.inputHashes;
+        const targetPcbId = snapshot.pcb ? snapshot.pcb.uuid : (flags.pcb || null);
+        const sheetUuids = (snapshot.sheets || []).map((s) => s.uuid);
+        const requireExplicitSheets = sheetUuids.length > 0 || Boolean(snapshot.schematic || flags.board || flags.sheet);
         const dual = exportProjectDualNetlists(flags.project, {
           cli: flags.cli,
           sheet: flags.sheet || null,
+          sheetUuids: sheetUuids.length > 0 ? sheetUuids : null,
+          requireExplicitSheets,
+          pcb: targetPcbId,
           keepSession: Boolean(flags['keep-session'])
         });
+        verifyPostExportSnapshotUnchanged(flags.project, snapshot);
         schNorm = normalizeNetlist(dual.schRawNetlist);
         pcbNorm = normalizeNetlist(dual.pcbRawNetlist);
         projectPath = dual.projectEntry;
+        pcbInfo = dual.pcb;
         sourceDesc = `lceda-pro:${dual.bin}`;
       }
 
@@ -342,6 +434,8 @@ function main() {
         status: result.status,
         exitCode: result.exitCode,
         project: projectPath,
+        pcb: pcbInfo,
+        inputHashes,
         source: sourceDesc,
         summary: result.summary,
         netlistStats: result.netlistStats,
@@ -353,7 +447,7 @@ function main() {
     throw new CliBridgeError('UNKNOWN_COMMAND', `未知命令 "${command}"，请运行 lceda-contract --help 查看用法`);
   } catch (err) {
     const code =
-      err instanceof CliBridgeError || err instanceof ContractValidationError
+      err instanceof CliBridgeError || err instanceof ContractValidationError || err instanceof GateExecutionError
         ? err.code
         : 'UNEXPECTED_ERROR';
     const errorPayload = {
