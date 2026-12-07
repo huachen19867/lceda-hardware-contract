@@ -1,0 +1,69 @@
+{
+  "name": "lceda-hardware-contract",
+  "uuid": "8f3c2a1b9e4d4f7aa1b2c3d4e5f60789",
+  "displayName": "硬件契约体检 (lceda-contract)",
+  "description": "在嘉立创 EDA 专业版内一键体检当前原理图与 PCB：查 0Ω 隐蔽短路、芯片非法引脚、跨域过压与图板不一致，结果直接写入底部「日志」面板并自动高亮定位。",
+  "version": "1.0.0",
+  "publisher": "huachen19867",
+  "engines": {
+    "eda": "^2.2.0"
+  },
+  "license": "MIT",
+  "categories": "Other",
+  "keywords": [
+    "hardware",
+    "contract",
+    "regression",
+    "drc",
+    "netlist"
+  ],
+  "activationEvents": {},
+  "entry": "./dist/index",
+  "dependentExtensions": {},
+  "headerMenus": {
+    "sch": [
+      {
+        "id": "lcedaContractSchRoot",
+        "title": "硬件体检",
+        "menuItems": [
+          {
+            "id": "lcedaContractQuickAudit",
+            "title": "一键体检当前原理图（写入底部日志 + 高亮）",
+            "registerFn": "runQuickAudit"
+          },
+          {
+            "id": "lcedaContractPcbSync",
+            "title": "核对原理图 ↔ PCB 图板一致性",
+            "registerFn": "runPcbSyncAudit"
+          },
+          {
+            "id": "lcedaContractClearLog",
+            "title": "清空底部日志",
+            "registerFn": "clearAuditLog"
+          }
+        ]
+      }
+    ],
+    "pcb": [
+      {
+        "id": "lcedaContractPcbRoot",
+        "title": "硬件体检",
+        "menuItems": [
+          {
+            "id": "lcedaContractPcbSyncFromPcb",
+            "title": "核对原理图 ↔ PCB 图板一致性（写入底部日志）",
+            "registerFn": "runPcbSyncAudit"
+          },
+          {
+            "id": "lcedaContractClearLogPcb",
+            "title": "清空底部日志",
+            "registerFn": "clearAuditLog"
+          }
+        ]
+      }
+    ]
+  },
+  "files": {
+    "/dist/index.js": "f2d093fa0a6909e61f10b9b3d02090e8"
+  }
+}

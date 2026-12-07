@@ -121,7 +121,7 @@ function readBodyJson(req) {
   });
 }
 
-function runCliAsync(args) {
+function runCliAsync(args, timeoutMs = 45000) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [CLI_ENTRY, ...args], {
       cwd: ROOT_DIR,
@@ -129,9 +129,33 @@ function runCliAsync(args) {
     });
     let stdout = '';
     let stderr = '';
+    let done = false;
+    const timer = setTimeout(() => {
+      if (done) return;
+      done = true;
+      try { child.kill(); } catch {}
+      resolve({
+        exitCode: 2,
+        stdout,
+        stderr: `${stderr}\n执行超时（>${Math.round(timeoutMs / 1000)}秒）：若您已手动打开普通模式嘉立创窗口，请先关闭或直接使用嘉立创原生扩展菜单「硬件体检」。`,
+        parsed: {
+          ok: false,
+          status: 'ERROR',
+          exitCode: 2,
+          error: {
+            code: 'EXECUTION_TIMEOUT',
+            message: '调用嘉立创 CLI 超时（可能与当前已手动打开的窗口冲突），建议直接使用嘉立创原生插件菜单「硬件体检」写入底部日志！'
+          }
+        }
+      });
+    }, timeoutMs);
+
     child.stdout.on('data', (d) => { stdout += d.toString('utf8'); });
     child.stderr.on('data', (d) => { stderr += d.toString('utf8'); });
     child.on('close', (code) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
       let parsed = null;
       try {
         parsed = JSON.parse(stdout);
