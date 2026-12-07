@@ -25,6 +25,7 @@ import {
 } from '../src/snapshot.mjs';
 import { extractPcbPadsFromSnapshot } from '../src/pcb-physics.mjs';
 import { startMcpServer } from '../src/mcp-server.mjs';
+import { startWebUi } from '../src/web-ui.mjs';
 import { EXIT_ERROR, EXIT_PASS, GateExecutionError, collectFailedTargets } from '../src/gate.mjs';
 import {
   formatCheckReportHtml,
@@ -203,6 +204,11 @@ function main() {
 
   if (command === 'mcp') {
     startMcpServer();
+    return;
+  }
+
+  if (command === 'ui') {
+    startWebUi({ port: flags.port, cli: flags.cli, open: flags['no-open'] !== true });
     return;
   }
 
