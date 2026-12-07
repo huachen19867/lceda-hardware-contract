@@ -2,6 +2,10 @@
 
 #嘉立创EDA AI生态热身赛
 
+> **定位一句话：给 AI 画电路装上一道“C++ 编译器级”的确定性兜底门禁（CLI + 标准 MCP）。**
+>
+> AI Agent 在自动生成或修改原理图 / PCB 时，往往会自信地犯下人类肉眼难防的致命幻觉——编造芯片不存在的引脚（如 `ESP32-S3 GPIO22`）、漏掉 0Ω 跳线隐蔽短路、把去耦电容拖到十几毫米外、或把 3.3V 存储芯片误换成 1.8V 料号导致烧板。本工具**不依赖任何大模型与 API Key**，专职在 AI 改图闭环的最后一公里充当确定性“底层编译器”：输出严格的四态退出码（`0 PASS / 1 VIOLATION / 2 ERROR / 3 UNKNOWN`）、精确到器件与焊盘 ID 的结构化报错（`highlightTargets`）及修复建议，驱动 AI 进入 **`改图 → 编译报错 → 自修复 → 直到退出码 0`** 的可靠闭环。
+
 一款面向**嘉立创 EDA 专业版**（V4.1.70+）工具生态的**确定性硬件契约回归门禁 CLI / MCP 工具**。
 
 它通过官方内置 CLI `lceda-pro` 无头打开真实 `.eprj3` 工程导出结构化网表，并结合 `.eprj3` / `.epcb2` / `.elib2` 真实物理快照日志解析，建立四道确定性硬件质量防线（零第三方 npm 依赖、零外部大模型 API Key 依赖，开箱可复现）：
@@ -110,7 +114,7 @@ node bin/lceda-contract.mjs pcb-sync \
 }
 ```
 
-暴露 4 个标准 MCP 工具：`lceda_check_contract`、`lceda_init_contract`、`lceda_firmware_sync`、`lceda_pcb_sync`（与 CLI 共享同一核心门禁与 `highlightTargets` 结构）。
+暴露 4 个标准 MCP 工具：`lceda_check_contract`、`lceda_init_contract`、`lceda_firmware_sync`、`lceda_pcb_sync`（与 CLI 共享同一核心门禁与 `highlightTargets` 结构）。推荐在 AI Agent 的系统提示中建立闭环约束：**每次修改 `.eprj3` 原理图或 PCB 后，必须调用 `lceda_check_contract` / `lceda_firmware_sync` / `lceda_pcb_sync`，仅当返回 `exitCode === 0`（`PASS`）时才允许向用户交付；若返回 `1/2/3`，则依据 `results[].reason`、`fixHint` 与 `highlightTargets` 自动修复并复检。**
 
 ### 7. 运行全量自动化测试（149 条：单元测试 + 黄金语料 + 真实板校准）
 
