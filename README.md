@@ -2,11 +2,11 @@
 
 #嘉立创EDA AI生态热身赛
 
-> **定位：面向嘉立创 EDA 专业版的确定性硬件契约回归检查工具（独立 CLI + 标准 MCP）。**
+> **定位：面向嘉立创 EDA 专业版的 AI Agent 硬件契约回归门禁与 Skill / MCP 工具链（AI Agent 赛道）。**
 >
-> 本工具**不依赖任何大模型与外部 API Key，离线即可独立使用**：一方面，硬件工程师可以在本地命令行、CI 流水线或嘉立创 EDA 专业版联动中直接运行回归检查，作为传统 ERC/DRC 的有效补充，拦截换错低压料号、0Ω 跳线隐蔽短路、去耦电容移远、固件与原理图脚位错配等常见工程失误；另一方面，它原生提供标准 MCP 协议、严格的四态退出码（`0 PASS / 1 VIOLATION / 2 ERROR / 3 UNKNOWN`）及精确到器件与焊盘 ID 的 `highlightTargets`，可直接接入外部 AI Coding Agent，在 AI 辅助改图时充当“类 C++ 编译器”的确定性兜底门禁，支撑 **`改图 → 确定性报错 → 自修复 → 退出码 0 放行`** 的可靠闭环。
+> 在 AI Agent（Codex / Antigravity / Claude / DeepSeek Harness 等）辅助修改嘉立创 EDA 原理图、PCB 及配套嵌入式固件时，模型容易出现引脚幻觉、误换耐压不符的同封装料号、遗漏 `0Ω` 跳线隐蔽短路、或把去耦电容推离主控焊盘等隐蔽失误。本工具将确定性硬件契约引擎封装为标准 **Agent Skill（`skills/lceda-hardware-contract/SKILL.md`）+ 标准 stdio MCP Server + 离线 CLI**，输出严格的四态退出码（`0 PASS / 1 VIOLATION / 2 ERROR / 3 UNKNOWN`）及精确到器件与焊盘 ID 的 `highlightTargets`，在 AI 改图闭环的最后一公里充当“类 C++ 编译器”的确定性兜底门禁，驱动多厂商大模型进入 **`改图 → 确定性报错 → 自修复 → 退出码 0 放行`** 的可靠闭环（同时也支持离线 CLI 独立运行与画布高亮复核）。
 >
-> **适用边界**：本工具专注已声明或已提取的确定性硬件契约核验，用于守住关键电气与物理底线，不替代完整 DRC、信号/电源完整性仿真（SI/PI）及打板前的人工终审。
+> **分工与边界**：嘉立创 EDA 原生 ERC/DRC 负责守住「板厂能不能造出来」的几何制造底线；本工具站在更高一层的系统契约维度，守住「通电不烧板、关键拓扑不断裂、固件与硬件脚位严丝合缝」的逻辑与物理底线，不替代完整 SI/PI 仿真与打板前的人工终审。
 
 一款面向**嘉立创 EDA 专业版**（V4.1.70+）工具生态的**确定性硬件契约回归门禁 CLI / MCP 工具**。
 
@@ -116,9 +116,20 @@ node bin/lceda-contract.mjs pcb-sync \
 }
 ```
 
-暴露 4 个标准 MCP 工具：`lceda_check_contract`、`lceda_init_contract`、`lceda_firmware_sync`、`lceda_pcb_sync`（与 CLI 共享同一核心门禁与 `highlightTargets` 结构）。推荐在 AI Agent 的系统提示中建立闭环约束：**每次修改 `.eprj3` 原理图或 PCB 后，必须调用 `lceda_check_contract` / `lceda_firmware_sync` / `lceda_pcb_sync`，仅当返回 `exitCode === 0`（`PASS`）时才允许向用户交付；若返回 `1/2/3`，则依据 `results[].reason`、`fixHint` 与 `highlightTargets` 自动修复并复检。**
+暴露 4 个标准 MCP 工具：`lceda_check_contract`、`lceda_init_contract`、`lceda_firmware_sync`、`lceda_pcb_sync`（与 CLI 共享同一核心门禁与 `highlightTargets` 结构）。同时提供开箱即用的标准 Agent Skill：[`skills/lceda-hardware-contract/SKILL.md`](skills/lceda-hardware-contract/SKILL.md)，可直接导入 Codex / Antigravity / Claude Code / DeepSeek Harness 等 Agent 宿主，建立闭环约束：**每次修改 `.eprj3` 原理图、PCB 或固件引脚定义后，必须调用门禁校验，仅当返回 `exitCode === 0`（`PASS`）时才允许向用户交付；若返回 `1/2/3`，则依据 `results[].reason`、`fixHint` 与 `highlightTargets` 自动修复并复检。**
 
-### 7. 运行全量自动化测试（149 条：单元测试 + 黄金语料 + 真实板校准）
+### 7. 多模型厂商同任务闭环实测（AI Agent 赛道兼容性验证）
+
+使用统一可复现脚手架 [`eval/benchmark.mjs`](eval/benchmark.mjs) 在同一真实任务（`T1-esp32-s3-firmware-sync-repair`：同时注入 `ESP32-S3` 非法 `GPIO22` 与 `I2C_SCL=8` 脚位错配）上跨厂商实测，由宿主机真机 `lceda-pro` 独立核验 `EXIT 1 -> EXIT 0`（完整记录见 [`docs/multi-model-eval.md`](docs/multi-model-eval.md)）：
+
+| 模型厂商 | 实测模型 / Agent | 修复前 → 修复后 | 状态 | 证据文件 |
+| --- | --- | --- | --- | --- |
+| **Google** | `Gemini (Antigravity Flash)` / Antigravity | `EXIT 1 (0/2)` → `EXIT 0 (2/2)` | **PASS** | [`eval/results/google.json`](eval/results/google.json) |
+| **OpenAI** | `gpt-6.2-sol` / Codex CLI `v0.162.1` | `EXIT 1 (0/2)` → `EXIT 0 (2/2)` | **PASS** | [`eval/results/openai.json`](eval/results/openai.json) |
+| **DeepSeek** | `deepseek-v4-flash` / DeepSeek Harness | `EXIT 1 (0/2)` → 待补跑 | 沙箱就绪 | 待落盘 |
+| **Anthropic** | `Claude` / Antigravity | 待补跑 | 待额度重置 | 待落盘 |
+
+### 8. 运行全量自动化测试（149 条：单元测试 + 黄金语料 + 真实板校准）
 
 ```bash
 node --test test/*.test.mjs
@@ -161,5 +172,7 @@ node --test test/*.test.mjs
 - `src/firmware.mjs` / `src/pcb-sync.mjs`：固件 C 预处理/IOC 解析、芯片能力校验与图板贯通校验
 - `src/mcp-server.mjs` / `src/reporter.mjs`：零依赖 stdio MCP Server 与多格式报告生成器
 - `examples/esp32-i2c-demo/`、`examples/real-boards/`：7 套 `.eprj3` 教学回归工程与真实公开板子系统契约
+- `skills/lceda-hardware-contract/SKILL.md`：标准 Agent Skill（规范 `Edit -> Gate -> Self-Repair -> Pass` 闭环工作流）
+- `eval/benchmark.mjs`、`eval/results/`、`docs/multi-model-eval.md`：可复现多模型厂商同任务闭环评测脚本、原始证据 JSON 与兼容实测报告
 - `test/`：`checker.test.mjs`、`golden-corpus.test.mjs`、`real-boards.test.mjs`（共 149 条测试）
 - [参赛立项草案](参赛立项草案.md) · [技术日志](技术日志.md) · [赛事官方页](https://oshwhub.com/activities/ai-hardware-tool-ecosystem)
