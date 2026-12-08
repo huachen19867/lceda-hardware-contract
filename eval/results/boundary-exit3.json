@@ -1,0 +1,25 @@
+{
+  "probeId": "T2-anti-hallucination-and-payload-efficiency",
+  "probedAt": "2026-12-08T11:17:02.950Z",
+  "t1ViolationPayload": {
+    "exitCode": 1,
+    "status": "VIOLATION",
+    "jsonBytes": 1995,
+    "estimatedTokens": 540,
+    "failedCount": 2
+  },
+  "antiHallucinationExit3": {
+    "scenario": "Offline netlist check without paired .manifest.json provenance file",
+    "passed": true,
+    "exitCode": 3,
+    "status": "UNKNOWN",
+    "summary": {
+      "total": 9,
+      "passed": 8,
+      "failed": 0,
+      "unknown": 1
+    },
+    "firstMessage": "离线模式未提供网表-快照来源配对清单 (unverified-netlist.json.manifest.json)，无法密码学证明 --from-netlist 与 --snapshot-dir 来自同一工程导出快照",
+    "bytes": 15156
+  }
+}

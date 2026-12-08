@@ -5,6 +5,7 @@
  * 用法：
  *   node eval/benchmark.mjs prepare <vendor>   # 创建独立沙箱并验证初始故障（必须 EXIT 1）
  *   node eval/benchmark.mjs verify  <vendor> --model "<model>" --agent "<agent>" [--duration-ms <ms>] [--notes "<notes>"]
+ *   node eval/benchmark.mjs probe-boundary     # 验证 EXIT 3 UNKNOWN 抗幻觉边界与 T1 精简报错负载统计
  *
  * 同一任务定义（T1 - ESP32-S3 固件引脚↔原理图双向对账自修复）：
  *   初始故障头文件 board_pins_task.h 包含两处典型 AI 幻觉故障：
@@ -66,9 +67,80 @@ function parseArgs(argv) {
 }
 
 const { cmd, vendor, opts } = parseArgs(process.argv);
-if (!cmd || !vendor || !['prepare', 'verify'].includes(cmd)) {
-  console.error('Usage: node eval/benchmark.mjs <prepare|verify> <vendor> [--model ...] [--agent ...] [--duration-ms ...] [--notes ...]');
+if (!cmd || !['prepare', 'verify', 'probe-boundary'].includes(cmd) || (cmd !== 'probe-boundary' && !vendor)) {
+  console.error('Usage: node eval/benchmark.mjs <prepare|verify|probe-boundary> [vendor] [--model ...] [--agent ...] [--duration-ms ...] [--notes ...]');
   process.exit(2);
+}
+
+if (cmd === 'probe-boundary') {
+  const probeDir = path.join(SANDBOX_ROOT, '_boundary_probe');
+  fs.mkdirSync(probeDir, { recursive: true });
+
+  // 1) Measure T1 violation JSON payload size (token efficiency proof)
+  const faultyFile = path.join(probeDir, 'board_pins_task.h');
+  fs.writeFileSync(faultyFile, FAULTY_HEADER, 'utf8');
+  const t1Before = runGate(faultyFile);
+  const t1JsonText = JSON.stringify(t1Before.report || {});
+  const t1Bytes = Buffer.byteLength(t1JsonText, 'utf8');
+  const t1EstimatedTokens = Math.ceil(t1JsonText.length / 3.2);
+
+  // 2) Anti-hallucination EXIT 3 UNKNOWN probe: real exported netlist missing .manifest.json
+  const unverifiedNetlist = path.join(probeDir, 'unverified-netlist.json');
+  execFileSync(
+    process.execPath,
+    [CLI_ENTRY, 'dump-netlist', '--project', BASELINE_PROJECT, '--out', unverifiedNetlist, '--json'],
+    { cwd: REPO_ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
+  );
+  const manifestPath = `${unverifiedNetlist}.manifest.json`;
+  if (fs.existsSync(manifestPath)) fs.unlinkSync(manifestPath);
+  let exit3 = { exitCode: null, status: null, summary: null, firstMessage: null, bytes: 0 };
+  try {
+    execFileSync(
+      process.execPath,
+      [
+        CLI_ENTRY, 'check',
+        '--from-netlist', unverifiedNetlist,
+        '--snapshot-dir', BASELINE_PROJECT,
+        '--contract', path.join(REPO_ROOT, 'examples', 'esp32-i2c-demo', 'contract-advanced.yaml'),
+        '--json'
+      ],
+      { cwd: REPO_ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
+    );
+    exit3.exitCode = 0;
+  } catch (err) {
+    const out = (err.stdout || '').toString('utf8').trim();
+    let parsed = null;
+    try { parsed = JSON.parse(out); } catch { /* ignore */ }
+    exit3 = {
+      exitCode: typeof err.status === 'number' ? err.status : null,
+      status: parsed?.status || null,
+      summary: parsed?.summary || null,
+      firstMessage: parsed?.errors?.[0]?.message || parsed?.results?.find(r => r.status === 'unknown')?.reason || parsed?.results?.[0]?.reason || parsed?.message || null,
+      bytes: Buffer.byteLength(out, 'utf8')
+    };
+  }
+
+  fs.rmSync(probeDir, { recursive: true, force: true });
+  fs.mkdirSync(RESULTS_ROOT, { recursive: true });
+  const record = {
+    probeId: 'T2-anti-hallucination-and-payload-efficiency',
+    probedAt: new Date().toISOString(),
+    t1ViolationPayload: {
+      exitCode: t1Before.exitCode,
+      status: t1Before.report?.status,
+      jsonBytes: t1Bytes,
+      estimatedTokens: t1EstimatedTokens,
+      failedCount: t1Before.report?.summary?.failed ?? null
+    },
+    antiHallucinationExit3: {
+      scenario: 'Offline netlist check without paired .manifest.json provenance file',
+      passed: exit3.exitCode === 3 && exit3.status === 'UNKNOWN',
+      ...exit3
+    }
+  };
+  fs.writeFileSync(path.join(RESULTS_ROOT, 'boundary-exit3.json'), JSON.stringify(record, null, 2), 'utf8');
+  console.log(JSON.stringify(record, null, 2));
+  process.exit(record.antiHallucinationExit3.passed ? 0 : 1);
 }
 
 const sandboxDir = path.join(SANDBOX_ROOT, vendor);

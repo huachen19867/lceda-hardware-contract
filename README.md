@@ -173,6 +173,6 @@ node --test test/*.test.mjs
 - `src/mcp-server.mjs` / `src/reporter.mjs`：零依赖 stdio MCP Server 与多格式报告生成器
 - `examples/esp32-i2c-demo/`、`examples/real-boards/`：7 套 `.eprj3` 教学回归工程与真实公开板子系统契约
 - `skills/lceda-hardware-contract/SKILL.md`：标准 Agent Skill（规范 `Edit -> Gate -> Self-Repair -> Pass` 闭环工作流）
-- `eval/benchmark.mjs`、`eval/results/`、`docs/multi-model-eval.md`：可复现多模型厂商同任务闭环评测脚本、原始证据 JSON 与兼容实测报告
+- `eval/benchmark.mjs`、`eval/results/`、`docs/multi-model-eval.md`、`docs/submission-guide.md`：可复现多模型厂商同任务评测脚手架、`EXIT 3` 抗幻觉边界实测、原始证据 JSON 与终审提交页/答辩 Q&A 素材
 - `test/`：`checker.test.mjs`、`golden-corpus.test.mjs`、`real-boards.test.mjs`（共 149 条测试）
 - [参赛立项草案](参赛立项草案.md) · [技术日志](技术日志.md) · [赛事官方页](https://oshwhub.com/activities/ai-hardware-tool-ecosystem)

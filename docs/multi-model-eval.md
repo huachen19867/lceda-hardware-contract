@@ -22,7 +22,14 @@
 | **DeepSeek** | `deepseek-v4-flash`（计划） | DeepSeek Harness (`dsh`) | `EXIT 1` (`0/2 PASS`) | 待补跑 | 沙箱已就绪（本地 `~/.dsh/.credentials.yaml` `version` 类型待宿主确认后一键补跑） | 待落盘 `eval/results/deepseek.json` |
 | **Anthropic** | `Claude`（计划） | Antigravity (Claude) | 待准备 | 待补跑 | 待额度重置后一键补跑同一任务脚本 | 待落盘 `eval/results/anthropic.json` |
 
-## 3. 一键复现命令
+## 3. 抗幻觉边界（`EXIT 3 UNKNOWN`）与精简负载实测
+
+通过 `node eval/benchmark.mjs probe-boundary` 实测（原始证据见 [`eval/results/boundary-exit3.json`](../eval/results/boundary-exit3.json)）：
+
+- **精简报错负载（不撑爆大模型上下文）**：`T1` 基准故障触发 `EXIT 1 VIOLATION`（2 项违例）时，完整结构化 JSON 报告仅 **`1995` 字节（约 `540` tokens）**，已完整包含器件位号、原因与 `fixHint`。
+- **抗幻觉边界（`EXIT 3 UNKNOWN` 绝不假绿放行）**：使用真机导出的合法 `baseline` 网表但故意移除配对 `.manifest.json` 溯源清单后执行离线检查，尽管其余 8 条电路规则全部通过（`passed: 8, failed: 0, unknown: 1`），门禁仍严格返回 **`EXIT 3 (UNKNOWN)`**，拒绝输出假绿 `0`。
+
+## 4. 一键复现命令
 
 ```bash
 # 1. 为指定厂商准备完全一致的故障沙箱并确认初始 EXIT 1
@@ -32,4 +39,7 @@ node eval/benchmark.mjs prepare <vendor>
 
 # 3. 宿主机真机 lceda-pro 独立复检并生成结构化证据 JSON
 node eval/benchmark.mjs verify <vendor> --model "<model-name>" --agent "<agent-name>"
+
+# 4. 复现 EXIT 3 UNKNOWN 抗幻觉边界与 T1 报错负载统计
+node eval/benchmark.mjs probe-boundary
 ```
