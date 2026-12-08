@@ -127,7 +127,7 @@ node bin/lceda-contract.mjs pcb-sync \
 | **Google** | `Gemini (Antigravity Flash)` / Antigravity | `EXIT 1 (0/2)` → `EXIT 0 (2/2)` | **PASS** | [`eval/results/google.json`](eval/results/google.json) |
 | **OpenAI** | `gpt-6.2-sol` / Codex CLI `v0.162.1` | `EXIT 1 (0/2)` → `EXIT 0 (2/2)` | **PASS** | [`eval/results/openai.json`](eval/results/openai.json) |
 | **DeepSeek** | `deepseek-v4-flash` / DeepSeek Harness (`dsh.cmd`) | `EXIT 1 (0/2)` → `EXIT 0 (2/2)` | **PASS** | [`eval/results/deepseek.json`](eval/results/deepseek.json) |
-| **Anthropic** | `Claude` / Antigravity | `EXIT 1 (0/2)` → 待补跑 | 沙箱就绪 | 待落盘 |
+| **Anthropic** | `Claude` / Antigravity | `EXIT 1 (0/2)` → `EXIT 0 (2/2)` | **PASS** | [`eval/results/anthropic.json`](eval/results/anthropic.json) |
 
 ### 8. 运行全量自动化测试（154 条：单元测试 + 黄金语料 + 真实板校准 + 预设模板）
 

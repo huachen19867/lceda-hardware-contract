@@ -45,7 +45,9 @@
 - **Google (`Gemini / Antigravity Flash`)**：单轮闭环通过（`EXIT 1 -> dump-netlist -> 修复 GPIO8/GPIO9 -> EXIT 0 PASS`，证据见 `eval/results/google.json`）。
 - **OpenAI (`gpt-6.2-sol` / Codex CLI `v0.162.1`)**：沙箱内严格识别 `EXIT 2` 不假绿，核对同源原理图修复至 `GPIO8/GPIO9`，宿主机真机复检 `EXIT 0 PASS`（证据见 `eval/results/openai.json`）。
 - **DeepSeek (`deepseek-v4-flash` / DeepSeek Harness `dsh.cmd`)**：33.4 秒精准修复至 `GPIO8/GPIO9`，沙箱受限时严格遵守 `SKILL.md` 拒绝假绿，宿主机真机复检 `EXIT 0 PASS`（证据见 `eval/results/deepseek.json`）。
-- **Anthropic (`Claude`)**：同任务故障沙箱已备妥并确认初始 `EXIT 1`，支持一键补跑并输出同格式验证 JSON（完整记录见 `docs/multi-model-eval.md`）。
+- **Anthropic (`Claude` / Antigravity)**：读取 `SKILL.md` 后按报错定位，导出真实网表确认 `I2C_SCL` 落在 `U1.4`，修复至 `GPIO8/GPIO9`，宿主机真机复检 `EXIT 0 PASS`（证据见 `eval/results/anthropic.json`）。
+
+四家模型厂商在同一真机故障任务上全部实测通过（**4/4 PASS**），完整记录见 `docs/multi-model-eval.md`。
 
 **一键复现命令**：
 

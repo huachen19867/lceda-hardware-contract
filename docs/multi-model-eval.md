@@ -20,7 +20,7 @@
 | **Google** | `Gemini (Antigravity Flash)` | Antigravity | `EXIT 1` (`0/2 PASS`) | `EXIT 0` (`2/2 PASS`) | **通过**（单轮闭环：`firmware-sync` 报错 → `dump-netlist` 查真实引脚 → 修复 `GPIO8/GPIO9` → 复检 `0`） | [`eval/results/google.json`](../eval/results/google.json) |
 | **OpenAI** | `gpt-6.2-sol` | OpenAI Codex CLI `v0.162.1` | `EXIT 1` (`0/2 PASS`) | `EXIT 0` (`2/2 PASS`) | **通过**（沙箱内严格识别 `EXIT 2 CLI_NOT_CONNECTED` 不假绿，调用同源解析核对 `U1.3/U1.4` 修复至 `GPIO8/GPIO9`，宿主机真机复检 `EXIT 0`） | [`eval/results/openai.json`](../eval/results/openai.json) |
 | **DeepSeek** | `deepseek-v4-flash` | DeepSeek Harness (`dsh.cmd`) | `EXIT 1` (`0/2 PASS`) | `EXIT 0` (`2/2 PASS`) | **通过**（33.4s 精准修复至 `GPIO8/GPIO9`，沙箱受限时严格遵守 `SKILL.md` 拒绝假绿，宿主机真机复检 `EXIT 0`） | [`eval/results/deepseek.json`](../eval/results/deepseek.json) |
-| **Anthropic** | `Claude`（待切模型补跑） | Antigravity (Claude) | `EXIT 1` (`0/2 PASS`) | 待补跑 | 沙箱已就绪（当前会话工具仅支持 Google 档位，待切至 Claude 会话一键补跑） | 待落盘 `eval/results/anthropic.json` |
+| **Anthropic** | `Claude` | Antigravity (Claude) | `EXIT 1` (`0/2 PASS`) | `EXIT 0` (`2/2 PASS`) | **通过**（读 `SKILL.md` → 报错定位 → `dump-netlist` 确认 `I2C_SCL` 落在 `U1.4` → 修复至 `GPIO8/GPIO9` → 门禁复检确认 `U1.4 = IO9_SCL`） | [`eval/results/anthropic.json`](../eval/results/anthropic.json) |
 
 ## 3. 抗幻觉边界（`EXIT 3 UNKNOWN`）与精简负载实测
 
