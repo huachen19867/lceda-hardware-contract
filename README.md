@@ -129,7 +129,7 @@ node bin/lceda-contract.mjs pcb-sync \
 | **DeepSeek** | `deepseek-v4-flash` / DeepSeek Harness | `EXIT 1 (0/2)` → 待补跑 | 沙箱就绪 | 待落盘 |
 | **Anthropic** | `Claude` / Antigravity | 待补跑 | 待额度重置 | 待落盘 |
 
-### 8. 运行全量自动化测试（149 条：单元测试 + 黄金语料 + 真实板校准）
+### 8. 运行全量自动化测试（154 条：单元测试 + 黄金语料 + 真实板校准 + 预设模板）
 
 ```bash
 node --test test/*.test.mjs
@@ -157,7 +157,7 @@ node --test test/*.test.mjs
 - **真实公开工程校准与压测（`examples/real-boards/` 与 `test/real-boards.test.mjs`）**：
   - **多板真实工程 RA6E2**：拒绝盲选多 PCB / 多原理图，显式锁定 `Schematic1 + PCB1`（`7/7 PASS`），跨板配对 `PCB3` 报错 `BOARD_PCB_MISMATCH`（退出码 `2`）；46 个双面与多角度焊盘经真实客户端编辑器坐标校准，最大误差 `<= 0.01 mm`（实测 `0.0013 mm`）。
   - **千器件工业主板 H610**：全量解析 1060 器件 / 6529 个焊盘（含 45° 斜置与底层封装），0 冲突，子系统契约 `6/6 PASS`；将 `U18` 换为 1.8V 型号 `W25Q128JWSIQ` 时即使保留旧 `deviceMap` 也立即拦截（退出码 `1`）。
-- **全量回归套件**：`node --test test/*.test.mjs` 共 **149 条**（含 `GC-01` 至 `GC-131` 黄金语料、API/CLI/MCP 三端同构校验、20 次连续确定性 SHA-256 哈希一致验证），实测 **149 通过 / 0 失败 / 0 跳过**。
+- **全量回归套件**：`node --test test/*.test.mjs` 共 **154 条**（含 `GC-01` 至 `GC-131` 黄金语料、5 套开箱即用 `presets/` 模板 Schema 校验、API/CLI/MCP 三端同构校验、20 次连续确定性 SHA-256 哈希一致验证），实测 **154 通过 / 0 失败 / 0 跳过**。
 
 ## 仓库结构
 
@@ -172,7 +172,8 @@ node --test test/*.test.mjs
 - `src/firmware.mjs` / `src/pcb-sync.mjs`：固件 C 预处理/IOC 解析、芯片能力校验与图板贯通校验
 - `src/mcp-server.mjs` / `src/reporter.mjs`：零依赖 stdio MCP Server 与多格式报告生成器
 - `examples/esp32-i2c-demo/`、`examples/real-boards/`：7 套 `.eprj3` 教学回归工程与真实公开板子系统契约
+- `presets/`：5 套立创开源广场高频主控与存储子系统开箱即用契约预设模板（`ESP32-S3`、`STM32F103`、`RP2040`、`RA6E2`、`3.3V SPI Flash`）及 [使用索引](presets/README.md)
 - `skills/lceda-hardware-contract/SKILL.md`：标准 Agent Skill（规范 `Edit -> Gate -> Self-Repair -> Pass` 闭环工作流）
 - `eval/benchmark.mjs`、`eval/results/`、`docs/multi-model-eval.md`、`docs/submission-guide.md`：可复现多模型厂商同任务评测脚手架、`EXIT 3` 抗幻觉边界实测、原始证据 JSON 与终审提交页/答辩 Q&A 素材
-- `test/`：`checker.test.mjs`、`golden-corpus.test.mjs`、`real-boards.test.mjs`（共 149 条测试）
+- `test/`：`checker.test.mjs`、`golden-corpus.test.mjs`、`real-boards.test.mjs`、`presets.test.mjs`（共 154 条测试）
 - [参赛立项草案](参赛立项草案.md) · [技术日志](技术日志.md) · [赛事官方页](https://oshwhub.com/activities/ai-hardware-tool-ecosystem)

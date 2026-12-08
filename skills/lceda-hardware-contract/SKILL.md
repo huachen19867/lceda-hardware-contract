@@ -9,8 +9,9 @@ Use this skill as a **deterministic hardware compiler gate** in AI-assisted hard
 
 ## Core Workflow (Edit -> Gate -> Self-Repair -> Pass)
 
-1. **Locate or initialize the hardware contract**
+1. **Locate, reuse a preset, or initialize the hardware contract**
    - If the project already has a `.yaml` or `.json` hardware contract, use it directly.
+   - For common OSHWHUB boards (`ESP32-S3`, `STM32F103`, `RP2040`, `RA6E2`, `3.3V SPI NOR Flash`), start from a ready-to-use template under `presets/` (see `presets/README.md`) and adapt component designators.
    - Otherwise, extract a baseline contract from a verified reference project:
      ```bash
      node bin/lceda-contract.mjs init --project <baseline-project> --out contract.json

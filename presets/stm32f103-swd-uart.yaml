@@ -1,0 +1,48 @@
+schemaVersion: "1.1"
+name: "STM32F103C8T6 最小系统（SWD 烧录与 UART1）预设契约"
+description: "适用于常见蓝色药丸/STM32F103 最小系统板：守住 SWD 调试接口隔离、USART1 TX/RX 防反接短接、3.3V 耐压域与电源去耦"
+rules:
+  - id: stm32-req-core
+    type: required
+    description: "STM32F103 主控 U1 与去耦电容 C1 必须存在且 SWD/UART 关键引脚已连接"
+    refs: ["U1", "C1"]
+    endpoints: ["U1:PA13", "U1:PA14", "U1:PA9", "U1:PA10"]
+    mustBeConnected: true
+
+  - id: stm32-iso-swd
+    type: must_not_reach
+    description: "SWDIO (PA13) 与 SWCLK (PA14) 严禁同网或经 0Ω 跳线短接"
+    groupA: ["U1:PA13"]
+    groupB: ["U1:PA14"]
+    maxBridgeOhms: 1.0
+    rails: ["3V3", "GND"]
+
+  - id: stm32-iso-uart1
+    type: must_not_reach
+    description: "USART1 TX (PA9) 与 RX (PA10) 严禁经低阻器件意外短接"
+    groupA: ["U1:PA9"]
+    groupB: ["U1:PA10"]
+    maxBridgeOhms: 1.0
+    rails: ["3V3", "GND"]
+
+  - id: stm32-domain-vdd
+    type: voltage_domain
+    description: "STM32F103C8T6 供电与 IO 电压域校验（区分标准 3.3V 脚与 5V 容忍 FT 脚）"
+    rails:
+      "3V3": [3.135, 3.465]
+      "5V": [4.75, 5.25]
+      "GND": [0, 0]
+    endpoints: ["U1:PA9", "U1:PA10", "U1:PA13", "U1:PA14"]
+    deviceMap:
+      U1: "STM32F103C8T6"
+
+  - id: stm32-phys-decoupling
+    type: decoupling_distance
+    description: "主控 VDD 焊盘 5.0 mm 内必须布置同面 100nF 去耦电容"
+    powerNet: "3V3"
+    gndNet: "GND"
+    icPins: ["U1:VDD_1"]
+    capRangeFarads: [4.7e-8, 4.7e-6]
+    maxDistanceMm: 5.0
+    sameFaceOnly: true
+    metric: "pad_center_distance"

@@ -1,0 +1,37 @@
+schemaVersion: "1.1"
+name: "瑞萨 RA6E2 核心板（双面多角度真板基准）预设契约"
+description: "源自真实瑞萨 RA6E2 核心板验证基准：锁定多板工程子板、守住 3.3V 耐压域与双面高密度去耦距离"
+rules:
+  - id: ra6e2-req-core
+    type: required
+    description: "主控 U1 与核心去耦电容必须存在且关键电源/通信脚已连接"
+    refs: ["U1", "C1"]
+    endpoints: ["U1:VCC", "U1:VSS"]
+    mustBeConnected: true
+
+  - id: ra6e2-conn-3v3
+    type: connected
+    expectedNet: "3V3"
+    endpoints: ["U1:VCC", "C1.1"]
+
+  - id: ra6e2-domain-3v3
+    type: voltage_domain
+    description: "RA6E2 供电电压域严禁超过 3.6V 耐压上限"
+    rails:
+      "3V3": [3.135, 3.465]
+      "5V": [4.75, 5.25]
+      "GND": [0, 0]
+    endpoints: ["U1:VCC"]
+    deviceMap:
+      U1: "RA6E2"
+
+  - id: ra6e2-phys-decoupling
+    type: decoupling_distance
+    description: "RA6E2 VCC 焊盘 5.0 mm 内必须有同面合格去耦电容（支持顶底层与 0/90/180/270 度旋转校准）"
+    powerNet: "3V3"
+    gndNet: "GND"
+    icPins: ["U1:VCC"]
+    capRangeFarads: [4.7e-8, 1.0e-5]
+    maxDistanceMm: 5.0
+    sameFaceOnly: true
+    metric: "pad_center_distance"

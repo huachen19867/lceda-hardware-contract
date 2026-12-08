@@ -1,0 +1,37 @@
+schemaVersion: "1.1"
+name: "RP2040 最小系统（USB 差分与 QSPI Flash）预设契约"
+description: "适用于 RP2040 开源主控板：守住 USB D+/D- 差分防短接、QSPI 时钟与片选隔离以及主控去耦物理距离"
+rules:
+  - id: rp2040-req-core
+    type: required
+    description: "主控 U1 与外部 QSPI Flash U2、去耦电容 C1 必须存在且关键接口已连接"
+    refs: ["U1", "U2", "C1"]
+    endpoints: ["U1:USB_DP", "U1:USB_DM", "U1:QSPI_SCLK", "U1:QSPI_SS"]
+    mustBeConnected: true
+
+  - id: rp2040-iso-usb
+    type: must_not_reach
+    description: "USB_DP 与 USB_DM 差分对严禁同网或经低阻跳线意外短接"
+    groupA: ["U1:USB_DP"]
+    groupB: ["U1:USB_DM"]
+    maxBridgeOhms: 1.0
+    rails: ["3V3", "GND"]
+
+  - id: rp2040-iso-qspi-ctrl
+    type: must_not_reach
+    description: "QSPI_SCLK 与 QSPI_SS 片选严禁经 0Ω 电阻意外桥接"
+    groupA: ["U1:QSPI_SCLK"]
+    groupB: ["U1:QSPI_SS"]
+    maxBridgeOhms: 1.0
+    rails: ["3V3", "GND"]
+
+  - id: rp2040-phys-decoupling
+    type: decoupling_distance
+    description: "RP2040 IOVDD 焊盘 4.0 mm 内必须有同面 100nF 去耦电容"
+    powerNet: "3V3"
+    gndNet: "GND"
+    icPins: ["U1:IOVDD"]
+    capRangeFarads: [4.7e-8, 4.7e-6]
+    maxDistanceMm: 4.0
+    sameFaceOnly: true
+    metric: "pad_center_distance"

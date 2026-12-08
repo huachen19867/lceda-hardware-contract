@@ -1,0 +1,47 @@
+schemaVersion: "1.1"
+name: "3.3V SPI NOR Flash 防误换 1.8V 料号守卫预设契约"
+description: "源自 H610 千器件工控主板真实案例：防止 AI 或人工误将 3.3V W25Q128JV 替换为同封装 1.8V W25Q128JW 导致通电烧毁"
+rules:
+  - id: flash-req-pins
+    type: required
+    description: "SPI Flash U1 与去耦电容 C1 必须存在且关键总线引脚已连接"
+    refs: ["U1", "C1"]
+    endpoints: ["U1:CS#", "U1:DO", "U1:WP#", "U1:DI", "U1:CLK", "U1:HOLD#", "U1:VCC"]
+    mustBeConnected: true
+
+  - id: flash-iso-data
+    type: must_not_reach
+    description: "SPI DI (MOSI) 与 DO (MISO) 严禁同网或经 0Ω 跳线短接"
+    groupA: ["U1:DI"]
+    groupB: ["U1:DO"]
+    maxBridgeOhms: 1.0
+    rails: ["3V3", "GND"]
+
+  - id: flash-iso-ctrl
+    type: must_not_reach
+    description: "SPI CLK 与 CS# 严禁同网或经低阻跳线桥接"
+    groupA: ["U1:CLK"]
+    groupB: ["U1:CS#"]
+    maxBridgeOhms: 1.0
+    rails: ["3V3", "GND"]
+
+  - id: flash-domain-3v3-guard
+    type: voltage_domain
+    description: "严格核验实际料号耐压域，若被误换为 1.8V W25Q128JW 将直接触发 EXIT 1 拦截"
+    rails:
+      "3V3": [3.135, 3.465]
+      "GND": [0, 0]
+    endpoints: ["U1:VCC", "U1:WP#", "U1:HOLD#", "U1:DI"]
+    deviceMap:
+      U1: "W25Q128JVSIQ"
+
+  - id: flash-phys-decoupling
+    type: decoupling_distance
+    description: "SPI Flash VCC 焊盘 3.5 mm 内必须有同面 100nF 去耦电容"
+    powerNet: "3V3"
+    gndNet: "GND"
+    icPins: ["U1:VCC"]
+    capRangeFarads: [4.7e-8, 2.2e-6]
+    maxDistanceMm: 3.5
+    sameFaceOnly: true
+    metric: "pad_center_distance"
