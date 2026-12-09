@@ -2,6 +2,11 @@
 
 #嘉立创EDA AI生态热身赛
 
+> [!IMPORTANT]
+> **项目深度图文解读（微信公众号）**：[**给嘉立创 EDA 装一个硬件“编译器” —— 为什么 AI 画电路需要确定性兜底门禁（含真实主板拦截案例与接入实践）**](https://mp.weixin.qq.com/s/vNVqJBW4lSyRdCtS0bKRQg)
+>
+> **98 秒真机演示视频（Bilibili）**：[观看完整对比与四大模型厂商 4/4 PASS 实测](https://www.bilibili.com/video/BV1WhCFzPErt/)
+
 > **定位：面向嘉立创 EDA 专业版的 AI Agent 硬件契约回归门禁与 Skill / MCP 工具链（AI Agent 赛道）。**
 >
 > 在 AI Agent（Codex / Antigravity / Claude / DeepSeek Harness 等）辅助修改嘉立创 EDA 原理图、PCB 及配套嵌入式固件时，模型容易出现引脚幻觉、误换耐压不符的同封装料号、遗漏 `0Ω` 跳线隐蔽短路、或把去耦电容推离主控焊盘等隐蔽失误。本工具将确定性硬件契约引擎封装为标准 **Agent Skill（`skills/lceda-hardware-contract/SKILL.md`）+ 标准 stdio MCP Server + 离线 CLI**，输出严格的四态退出码（`0 PASS / 1 VIOLATION / 2 ERROR / 3 UNKNOWN`）及精确到器件与焊盘 ID 的 `highlightTargets`，在 AI 改图闭环的最后一公里充当“类 C++ 编译器”的确定性兜底门禁，驱动多厂商大模型进入 **`改图 → 确定性报错 → 自修复 → 退出码 0 放行`** 的可靠闭环（同时也支持离线 CLI 独立运行与画布高亮复核）。
@@ -176,4 +181,4 @@ node --test test/*.test.mjs
 - `skills/lceda-hardware-contract/SKILL.md`：标准 Agent Skill（规范 `Edit -> Gate -> Self-Repair -> Pass` 闭环工作流）
 - `eval/benchmark.mjs`、`eval/results/`、`docs/multi-model-eval.md`、`docs/submission-guide.md`：可复现多模型厂商同任务评测脚手架、`EXIT 3` 抗幻觉边界实测、原始证据 JSON 与终审提交页/答辩 Q&A 素材
 - `test/`：`checker.test.mjs`、`golden-corpus.test.mjs`、`real-boards.test.mjs`、`presets.test.mjs`（共 154 条测试）
-- [参赛立项草案](参赛立项草案.md) · [技术日志](技术日志.md) · [赛事官方页](https://oshwhub.com/activities/ai-hardware-tool-ecosystem)
+- [微信公众号深度解读](https://mp.weixin.qq.com/s/vNVqJBW4lSyRdCtS0bKRQg) · [B站演示视频](https://www.bilibili.com/video/BV1WhCFzPErt/) · [参赛立项草案](参赛立项草案.md) · [技术日志](技术日志.md) · [赛事官方页](https://oshwhub.com/activities/ai-hardware-tool-ecosystem)
